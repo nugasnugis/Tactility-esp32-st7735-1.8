@@ -82,6 +82,10 @@ void processRequest() {
 
   const uint8_t* payload = rxBuffer + NNOS_CAM_SPI_HEADER_SIZE;
   switch (request->type) {
+    case NNOS_CAM_SPI_CMD_NOP:
+      stagePacket(NNOS_CAM_SPI_RSP_ACK, request->sequence, request->frame_id, nullptr, 0);
+      break;
+
     case NNOS_CAM_SPI_CMD_PING: {
       NnosCamSpiHello hello{};
       hello.protocol_version = NNOS_CAM_SPI_VERSION;
