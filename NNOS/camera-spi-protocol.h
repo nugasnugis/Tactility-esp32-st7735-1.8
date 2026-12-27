@@ -28,6 +28,7 @@ extern "C" {
 #endif
 
 enum NnosCamSpiType {
+    NNOS_CAM_SPI_CMD_NOP = 0x00,
     NNOS_CAM_SPI_CMD_PING = 0x01,
     NNOS_CAM_SPI_CMD_CAPTURE_NEXT = 0x02,
     NNOS_CAM_SPI_CMD_READ_CHUNK = 0x03,
