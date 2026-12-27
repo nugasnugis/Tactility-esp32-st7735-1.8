@@ -29,7 +29,8 @@ WebServer server(80);
 Preferences preferences;
 bool cameraReady = false;
 bool setupMode = false;
-uint32_t captureCount = 0;\nuint32_t streamFrameCount = 0;
+uint32_t captureCount = 0;
+uint32_t streamFrameCount = 0;
 
 String jsonEscape(const String& value) {
   String out;
@@ -118,7 +119,9 @@ void handleStatus() {
   body += "\"setup_mode\":" + String(setupMode ? "true" : "false") + ",";
   body += "\"ip\":\"" + jsonEscape(ip) + "\",";
   body += "\"rssi_dbm\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0) + ",";
-  body += "\"captures\":" + String(captureCount);
+  body += "\"captures\":" + String(captureCount) + ",";
+  body += "\"stream_frames\":" + String(streamFrameCount) + ",";
+  body += "\"stream_path\":\"/stream.mjpg\"";
   body += "}";
   server.send(200, "application/json", body);
 }
@@ -147,13 +150,14 @@ void handleCapture() {
 
 bool writeAll(WiFiClient& client, const uint8_t* data, size_t length) {
   size_t offset = 0;
-  const uint32_t started = millis();
+  uint32_t lastProgress = millis();
   while (offset < length && client.connected()) {
     const size_t written = client.write(data + offset, length - offset);
     if (written > 0) {
       offset += written;
+      lastProgress = millis();
     } else {
-      if (millis() - started > 3000) return false;
+      if (millis() - lastProgress > 3000) return false;
       delay(1);
     }
   }
@@ -266,7 +270,8 @@ void setup() {
   server.on("/setup", HTTP_GET, sendSetupPage);
   server.on("/configure", HTTP_POST, handleConfigure);
   server.on("/api/status", HTTP_GET, handleStatus);
-  server.on("/capture", HTTP_GET, handleCapture);\n  server.on("/stream.mjpg", HTTP_GET, handleStream);\n  server.on("/stream.mjpg", HTTP_GET, handleStream);
+  server.on("/capture", HTTP_GET, handleCapture);
+  server.on("/stream.mjpg", HTTP_GET, handleStream);
   server.onNotFound(handleNotFound);
   server.begin();
   Serial.println("NNOS ESP32-CAM HTTP service ready.");
