@@ -1,0 +1,3 @@
+dependencies:
+  - TactilityKernel
+  - Platforms/platform-esp32
