@@ -26,6 +26,7 @@ DMA_ATTR alignas(4) uint8_t rxBuffer[NNOS_CAM_SPI_TRANSFER_SIZE];
 
 camera_fb_t* heldFrame = nullptr;
 uint32_t nextFrameId = 1;
+uint32_t heldFrameId = 0;
 bool sensorReady = false;
 
 uint32_t crc32(const uint8_t* data, size_t length) {
@@ -96,7 +97,7 @@ void processRequest() {
         break;
       }
       if (heldFrame != nullptr) {
-        stageError(request->sequence, heldFrame->timestamp.tv_sec, NNOS_CAM_SPI_ERROR_BUSY);
+        stageError(request->sequence, heldFrameId, NNOS_CAM_SPI_ERROR_BUSY);
         break;
       }
       heldFrame = esp_camera_fb_get();
@@ -109,6 +110,7 @@ void processRequest() {
         break;
       }
       const uint32_t frameId = nextFrameId++;
+      heldFrameId = frameId;
       NnosCamSpiFrameInfo info{};
       info.width = heldFrame->width;
       info.height = heldFrame->height;
@@ -119,7 +121,7 @@ void processRequest() {
     }
 
     case NNOS_CAM_SPI_CMD_READ_CHUNK: {
-      if (heldFrame == nullptr || request->frame_id == 0) {
+      if (heldFrame == nullptr || request->frame_id == 0 || request->frame_id != heldFrameId) {
         stageError(request->sequence, request->frame_id, NNOS_CAM_SPI_ERROR_NO_FRAME);
         break;
       }
@@ -145,6 +147,7 @@ void processRequest() {
       if (heldFrame != nullptr) {
         esp_camera_fb_return(heldFrame);
         heldFrame = nullptr;
+        heldFrameId = 0;
       }
       stagePacket(NNOS_CAM_SPI_RSP_ACK, request->sequence, request->frame_id, nullptr, 0);
       break;
@@ -157,7 +160,6 @@ void processRequest() {
 
 void spiTransportTask(void*) {
   for (;;) {
-    memcpy(txBuffer, txBuffer, sizeof(txBuffer));
     memset(rxBuffer, 0, sizeof(rxBuffer));
 
     // READY high means the response for the next master transaction is staged.
