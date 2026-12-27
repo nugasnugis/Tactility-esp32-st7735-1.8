@@ -10,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "rom/ets_sys.h"
 
 #include <string.h>
 
@@ -69,6 +70,18 @@ error_t waitForReady() {
     return ERROR_NONE;
 }
 
+error_t waitForReadyLow() {
+    const TickType_t started = xTaskGetTickCount();
+    const TickType_t timeout = pdMS_TO_TICKS(READY_TIMEOUT_MS);
+    while (gpio_get_level(CAMERA_READY) != 0) {
+        if ((xTaskGetTickCount() - started) >= timeout) {
+            return ERROR_TIMEOUT;
+        }
+        ets_delay_us(10);
+    }
+    return ERROR_NONE;
+}
+
 error_t transferPacket(uint8_t type, uint32_t sequence, uint32_t frameId,
                        const void* requestPayload, uint16_t requestLength,
                        NnosCamSpiHeader* responseHeader, uint8_t* responsePayload) {
@@ -88,6 +101,14 @@ error_t transferPacket(uint8_t type, uint32_t sequence, uint32_t frameId,
     const esp_err_t result = spi_device_transmit(cameraDevice, &transaction);
     if (result != ESP_OK) {
         return ERROR_IO;
+    }
+
+    // Do not start another transaction while READY is still HIGH for this one.
+    // The slave drops READY after consuming the request and only raises it again
+    // once the next DMA transaction has been queued.
+    const error_t readyLowResult = waitForReadyLow();
+    if (readyLowResult != ERROR_NONE) {
+        return readyLowResult;
     }
 
     const auto* received = reinterpret_cast<const NnosCamSpiHeader*>(rxBuffer);
