@@ -23,8 +23,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-\${{ runner.os }}-\${{ hashFiles('NNOS/ESP32-CAM/platformio.ini') }}
-          restore-keys: pio-\${{ runner.os }}-
+          key: pio-${{ runner.os }}-${{ hashFiles('NNOS/ESP32-CAM/platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
