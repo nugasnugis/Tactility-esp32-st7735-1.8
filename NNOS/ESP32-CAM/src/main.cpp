@@ -29,7 +29,7 @@ WebServer server(80);
 Preferences preferences;
 bool cameraReady = false;
 bool setupMode = false;
-uint32_t captureCount = 0;
+uint32_t captureCount = 0;\nuint32_t streamFrameCount = 0;
 
 String jsonEscape(const String& value) {
   String out;
@@ -63,7 +63,7 @@ bool startCamera() {
   config.pin_reset = CAM_RESET;
   config.xclk_freq_hz = 20000000;
   config.pixel_format = PIXFORMAT_JPEG;
-  config.frame_size = psramFound() ? FRAMESIZE_VGA : FRAMESIZE_QVGA;
+  config.frame_size = FRAMESIZE_QVGA; // 320x240 live source; main MCU scales to 160x128.
   config.jpeg_quality = 14;
   config.fb_count = psramFound() ? 2 : 1;
 
@@ -144,6 +144,67 @@ void handleCapture() {
   esp_camera_fb_return(frame);
 }
 
+
+bool writeAll(WiFiClient& client, const uint8_t* data, size_t length) {
+  size_t offset = 0;
+  const uint32_t started = millis();
+  while (offset < length && client.connected()) {
+    const size_t written = client.write(data + offset, length - offset);
+    if (written > 0) {
+      offset += written;
+    } else {
+      if (millis() - started > 3000) return false;
+      delay(1);
+    }
+  }
+  return offset == length;
+}
+
+void handleStream() {
+  if (!cameraReady || WiFi.status() != WL_CONNECTED) {
+    server.send(503, "application/json", "{\"error\":\"camera_or_wifi_unavailable\"}");
+    return;
+  }
+
+  WiFiClient client = server.client();
+  client.setNoDelay(true);
+  client.print(
+      "HTTP/1.1 200 OK\r\n"
+      "Content-Type: multipart/x-mixed-replace; boundary=nnosframe\r\n"
+      "Cache-Control: no-store, no-cache, must-revalidate\r\n"
+      "Pragma: no-cache\r\n"
+      "Connection: close\r\n\r\n");
+
+  // Continuous live frames: no recording and no SD access on this camera board.
+  // QVGA JPEG is a bandwidth/quality compromise; the main MCU scales it to ST7735.
+  while (client.connected()) {
+    camera_fb_t* frame = esp_camera_fb_get();
+    if (!frame) {
+      delay(2);
+      continue;
+    }
+
+    char partHeader[96];
+    const int headerLength = snprintf(
+        partHeader, sizeof(partHeader),
+        "--nnosframe\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n",
+        static_cast<unsigned>(frame->len));
+
+    const bool sent =
+        headerLength > 0 &&
+        writeAll(client, reinterpret_cast<const uint8_t*>(partHeader),
+                 static_cast<size_t>(headerLength)) &&
+        writeAll(client, frame->buf, frame->len) &&
+        writeAll(client, reinterpret_cast<const uint8_t*>("\r\n"), 2);
+    esp_camera_fb_return(frame);
+
+    if (!sent) break;
+    ++streamFrameCount;
+    delay(1);
+  }
+  client.stop();
+}
+
 void handleNotFound() {
   server.send(404, "application/json", "{\"error\":\"not_found\"}");
 }
@@ -205,7 +266,7 @@ void setup() {
   server.on("/setup", HTTP_GET, sendSetupPage);
   server.on("/configure", HTTP_POST, handleConfigure);
   server.on("/api/status", HTTP_GET, handleStatus);
-  server.on("/capture", HTTP_GET, handleCapture);
+  server.on("/capture", HTTP_GET, handleCapture);\n  server.on("/stream.mjpg", HTTP_GET, handleStream);
   server.onNotFound(handleNotFound);
   server.begin();
   Serial.println("NNOS ESP32-CAM HTTP service ready.");
