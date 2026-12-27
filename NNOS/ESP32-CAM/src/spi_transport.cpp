@@ -87,6 +87,13 @@ void processRequest() {
       break;
 
     case NNOS_CAM_SPI_CMD_PING: {
+      // A new master session may follow a reset in the middle of a frame transfer.
+      // Release any orphaned camera buffer before announcing the new session.
+      if (heldFrame != nullptr) {
+        esp_camera_fb_return(heldFrame);
+        heldFrame = nullptr;
+        heldFrameId = 0;
+      }
       NnosCamSpiHello hello{};
       hello.protocol_version = NNOS_CAM_SPI_VERSION;
       hello.max_payload = NNOS_CAM_SPI_PAYLOAD_SIZE;
