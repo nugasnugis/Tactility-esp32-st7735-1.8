@@ -18,14 +18,14 @@ The pin mapping is maintained in [the device definition](../Devices/custom-st773
 2. Put user data, app packages, camera photos/videos, and staged downloads on the single microSD card attached to the TFT/main ESP32.
 3. Treat add-on apps as native Tactility/ESP32 app binaries, not Android APKs.
 4. Never claim an update succeeded until the new firmware has booted and passed validation.
-5. Keep camera capture and heavier network work on the ESP32-CAM or a trusted companion service.
+5. Keep OV2640 capture on the ESP32-CAM, and keep JPEG decoding, display, and all media storage on the main ESP32. Main-board Wi-Fi is reserved for App Center and online apps.
 
 ## Implementation status
 
 | Area | Status |
 |---|---|
 | Board/display/buttons/microSD definition | Existing device target |
-| NNOS identity and architecture docs | Foundation branch |
+| NNOS identity and architecture docs | Foundation branch |\n| Built-in apps + App Center | Tactility launcher, Files, Image Viewer, settings, and App Hub are included; NNOS Camera added |
 | App Updater (microSD packages) | Architecture defined; runtime installer not yet implemented |
 | ESP32-CAM companion firmware | SPI slave transport added; latest build validation pending; physical hardware validation not yet done |
 | Camera live preview | SPI slave + main SPI3 master + built-in Camera viewer/JPEG block decode implemented; physical wiring and 15–20 FPS benchmark pending |
