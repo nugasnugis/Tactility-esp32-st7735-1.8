@@ -21,8 +21,8 @@ static constexpr gpio_num_t CAMERA_SPI_SCLK = GPIO_NUM_14;
 static constexpr gpio_num_t CAMERA_SPI_CS = GPIO_NUM_15;
 static constexpr gpio_num_t CAMERA_SPI_READY = GPIO_NUM_2;
 
-DMA_ATTR alignas(4) uint8_t txBuffer[NNOS_CAM_SPI_TRANSFER_SIZE];
-DMA_ATTR alignas(4) uint8_t rxBuffer[NNOS_CAM_SPI_TRANSFER_SIZE];
+DMA_ATTR uint8_t txBuffer[NNOS_CAM_SPI_TRANSFER_SIZE] __attribute__((aligned(4)));
+DMA_ATTR uint8_t rxBuffer[NNOS_CAM_SPI_TRANSFER_SIZE] __attribute__((aligned(4)));
 
 camera_fb_t* heldFrame = nullptr;
 uint32_t nextFrameId = 1;
