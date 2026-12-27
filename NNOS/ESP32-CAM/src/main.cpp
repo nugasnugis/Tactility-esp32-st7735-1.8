@@ -266,7 +266,7 @@ void setup() {
   server.on("/setup", HTTP_GET, sendSetupPage);
   server.on("/configure", HTTP_POST, handleConfigure);
   server.on("/api/status", HTTP_GET, handleStatus);
-  server.on("/capture", HTTP_GET, handleCapture);\n  server.on("/stream.mjpg", HTTP_GET, handleStream);
+  server.on("/capture", HTTP_GET, handleCapture);\n  server.on("/stream.mjpg", HTTP_GET, handleStream);\n  server.on("/stream.mjpg", HTTP_GET, handleStream);
   server.onNotFound(handleNotFound);
   server.begin();
   Serial.println("NNOS ESP32-CAM HTTP service ready.");
