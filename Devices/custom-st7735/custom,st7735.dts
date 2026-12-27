@@ -69,6 +69,8 @@
                 compatible = "tactility,button-control";
                 pin-up = <&gpio0 32 GPIO_FLAG_PULL_UP>;
                 pin-down = <&gpio0 33 GPIO_FLAG_PULL_UP>;
+                pin-left = <&gpio0 27 GPIO_FLAG_PULL_UP>;
+                pin-right = <&gpio0 14 GPIO_FLAG_PULL_UP>;
                 pin-enter = <&gpio0 25 GPIO_FLAG_PULL_UP>;
                 pin-back = <&gpio0 26 GPIO_FLAG_PULL_UP>;
                 active-low;
