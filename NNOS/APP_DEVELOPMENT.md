@@ -91,7 +91,7 @@ NNOS application direction:
 | Files | Existing Tactility Files app | Browse the main microSD card |
 | Gallery | Existing Tactility Image Viewer + Files | Open supported images from microSD; a dedicated gallery view can follow |
 | Settings | Existing Tactility settings apps | Display, Wi-Fi, date/time, language, and system settings |
-| Camera | New built-in NNOS app + wired SPI master module | Live QQVGA preview, JPEG decoding, still-photo capture to microSD; video recording remains pending |
+| Camera | New built-in NNOS app + wired SPI master module | Live QQVGA preview, JPEG decoding, still-photo capture, and initial MJPEG-AVI recording to microSD |
 | System Monitor | Planned NNOS app | Heap, CPU, storage, camera transport and FPS diagnostics |
 | Browser / Search | Planned lightweight network apps | Online content; not a desktop browser |
 
