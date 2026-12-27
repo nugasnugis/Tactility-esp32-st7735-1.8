@@ -217,6 +217,9 @@ error_t nnos_camera_spi_init(void) {
 
     if (spi_bus_add_device(CAMERA_HOST, &deviceConfig, &cameraDevice) != ESP_OK) {
         cameraDevice = nullptr;
+        // Do not leave SPI3 reserved if device registration fails; the caller
+        // may retry initialization after correcting a transient resource issue.
+        spi_bus_free(CAMERA_HOST);
         return ERROR_RESOURCE;
     }
     return ERROR_NONE;
