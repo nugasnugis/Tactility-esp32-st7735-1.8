@@ -26,7 +26,7 @@ The pin mapping is maintained in [the device definition](../Devices/custom-st773
 |---|---|
 | Board/display/buttons/microSD definition | Existing device target |
 | NNOS identity and architecture docs | Foundation branch |
-| Built-in apps + App Center | Tactility launcher, Files, Image Viewer, settings, and App Hub are included; NNOS Camera added |
+| Built-in apps + App Center | Tactility launcher, Files, Image Viewer, settings, and NNOS App Center are included; NNOS Camera added |
 | App Updater (microSD packages) | Architecture defined; runtime installer not yet implemented |
 | ESP32-CAM companion firmware | SPI slave transport added; latest build validation pending; physical hardware validation not yet done |
 | Camera live preview | SPI slave + main SPI3 master + built-in Camera viewer/JPEG block decode implemented; physical wiring and 15–20 FPS benchmark pending |
