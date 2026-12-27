@@ -53,3 +53,7 @@ Video recording is performed by the main ESP32 Camera app as MJPEG-in-AVI; the c
 ## Power
 
 Use a stable 5 V supply for the AI-Thinker board. Do not connect the two boards' 5 V rails together. Connect GND between boards. Never apply 5 V to an ESP32 GPIO.
+
+## CI validation
+
+The `Build NNOS ESP32-CAM` workflow compiles this PlatformIO environment on pushes to `nnos/**` when this directory changes. A successful CI build confirms compilation only; it does not verify OV2640 operation, SPI signal integrity, boot-strap levels, power stability, or interoperability with the main-board firmware. Those checks remain in [the hardware test checklist](../CAMERA_HARDWARE_TEST.md).
