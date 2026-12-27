@@ -12,3 +12,8 @@ Links:
 ## License
 
 [GNU General Public License Version 3](LICENSE.md)
+
+## How To Use 
+You Can use app like esptool or idf.py, or you can use web version like https://esptool.spacehuhn.com/
+
+# Disclaimer: I have no affiliation with the link mentioned above and am not promoting it for profit.
