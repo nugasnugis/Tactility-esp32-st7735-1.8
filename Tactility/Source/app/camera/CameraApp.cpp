@@ -3,7 +3,6 @@
 
 #include <nnos_camera/nnos_camera.h>
 
-#include <Tactility/app/TileGrid.h>
 #include <app/event.h>
 #include <app/manifest.h>
 #include <app/scheduler.h>
@@ -21,11 +20,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <sys/stat.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
 
 namespace tt::app::camera {
 
 namespace {
-constexpr auto* TAG = "NnosCamera";
 constexpr int CAMERA_WIDTH = 160;
 constexpr int CAMERA_HEIGHT = 120;
 constexpr size_t JPEG_CAPACITY = 48 * 1024;
@@ -40,6 +41,9 @@ struct Context {
     std::atomic<bool> captureRequested{false};
     uint32_t photoIndex = 1;
     uint32_t frameCount = 0;
+    uint32_t fpsSampleFrames = 0;
+    uint32_t displayedFps = 0;
+    int64_t fpsSampleStartedUs = 0;
 };
 
 bool decodeBlock(const JpegBlock* block, void* context) {
@@ -237,11 +241,16 @@ int32_t appMain(int argc, char* argv[]) {
                     lv_image_set_src(ctx.image, &ctx.drawBuffer);
                     lv_obj_invalidate(ctx.image);
                     ++ctx.frameCount;
-                    if (saveRequested) {
-                        saved = savePhoto(ctx, jpeg, jpegSize, savedPath, sizeof(savedPath));
+                    ++ctx.fpsSampleFrames;
+                    const int64_t nowUs = esp_timer_get_time();
+                    if (ctx.fpsSampleStartedUs == 0) ctx.fpsSampleStartedUs = nowUs;
+                    if (nowUs - ctx.fpsSampleStartedUs >= 1000000) {
+                        ctx.displayedFps = ctx.fpsSampleFrames;
+                        ctx.fpsSampleFrames = 0;
+                        ctx.fpsSampleStartedUs = nowUs;
                     }
-                    lv_label_set_text_fmt(ctx.status, "Live %lu FPS target | %lu frames",
-                                          static_cast<unsigned long>(ctx.frameCount),
+                    lv_label_set_text_fmt(ctx.status, "Live %lu FPS | %lu frames",
+                                          static_cast<unsigned long>(ctx.displayedFps),
                                           static_cast<unsigned long>(ctx.frameCount));
                 } else {
                     lv_label_set_text(ctx.status, "JPEG decode failed");
@@ -250,14 +259,19 @@ int32_t appMain(int argc, char* argv[]) {
                 cameraConnected = false;
                 lv_label_set_text(ctx.status, "Camera link lost");
             }
-            if (saveRequested && !saved) {
-                lv_label_set_text(ctx.status, "Photo save failed");
-            } else if (saved) {
-                lv_label_set_text(ctx.status, "Photo saved to /DCIM/NNOS");
-            }
             window_manager_end(window);
-        } else if (saveRequested && captureResult == ERROR_NONE) {
+        }
+
+        // File I/O runs outside the window-manager/LVGL lock.
+        if (saveRequested && captureResult == ERROR_NONE) {
             saved = savePhoto(ctx, jpeg, jpegSize, savedPath, sizeof(savedPath));
+            WindowContent statusContent{};
+            if (window_manager_begin(window, &statusContent)) {
+                if (ctx.status != nullptr) {
+                    lv_label_set_text(ctx.status, saved ? "Photo saved to /DCIM/NNOS" : "Photo save failed");
+                }
+                window_manager_end(window);
+            }
         }
 
         if (captureResult != ERROR_NONE) {
@@ -280,7 +294,7 @@ int32_t appMain(int argc, char* argv[]) {
 extern const ::AppManifest manifest = {
     .id = "nnos.camera",
     .name = "Camera",
-    .category = APP_CATEGORY_MEDIA,
+    .category = APP_CATEGORY_USER,
     .location = { APP_LOCATION_MEMORY, reinterpret_cast<void*>(appMain) },
     .flags = 0,
     .stack = { .depth = 12288, .desired_memory_capability = 0 },
