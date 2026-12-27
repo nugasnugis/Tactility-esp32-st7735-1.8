@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="80" height="103" viewBox="0 0 80 103">
   <g fill="none" stroke-linecap="square" stroke-linejoin="miter" stroke-width="8">
-    <path d="M16 12 V57 L39 12 V57" stroke="#35D6C5"/>
-    <path d="M41 12 V57 L64 12 V57" stroke="#4C8DFF"/>
+    <path d="M16 12 V54 L39 12 V54" stroke="#35D6C5"/>
+    <path d="M41 12 V54 L64 12 V54" stroke="#4C8DFF"/>
   </g>
-  <text x="40" y="83" fill="#FFFFFF" font-family="sans-serif" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="2">NNOS</text>
+  <g fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M8 69 V89 L20 69 V89"/>
+    <path d="M25 69 V89 L37 69 V89"/>
+    <path d="M42 69 H54 V89 H42 Z"/>
+    <path d="M71 70 H60 L58 78 L71 80 V89 H58"/>
+  </g>
 </svg>
