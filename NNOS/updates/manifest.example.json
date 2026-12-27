@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "device": "custom-st7735",
+  "version": "0.1.0",
+  "minimum_bootloader": "unknown",
+  "partition_layout": "4mb-app",
+  "image": "firmware.bin",
+  "size": 0,
+  "sha256": "REPLACE_WITH_REAL_SHA256",
+  "signature": null
+}
