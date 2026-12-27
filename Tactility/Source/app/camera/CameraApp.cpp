@@ -415,17 +415,17 @@ void createWidgets(lv_obj_t* root, Context& ctx) {
 
     auto* capture = lv_button_create(buttons);
     lv_obj_set_size(capture, 44, 20);
-    lv_obj_add_event_cb(capture, onCapture, LV_EVENT_SHORT_CLICKED, &ctx);
+    lv_obj_add_event_cb(capture, onCapture, LV_EVENT_CLICKED, &ctx);
     lv_label_set_text(lv_label_create(capture), "Shot");
 
     auto* record = lv_button_create(buttons);
     lv_obj_set_size(record, 44, 20);
-    lv_obj_add_event_cb(record, onRecord, LV_EVENT_SHORT_CLICKED, &ctx);
+    lv_obj_add_event_cb(record, onRecord, LV_EVENT_CLICKED, &ctx);
     lv_label_set_text(lv_label_create(record), "Rec");
 
     auto* back = lv_button_create(buttons);
     lv_obj_set_size(back, 44, 20);
-    lv_obj_add_event_cb(back, onBack, LV_EVENT_SHORT_CLICKED, &ctx);
+    lv_obj_add_event_cb(back, onBack, LV_EVENT_CLICKED, &ctx);
     lv_label_set_text(lv_label_create(back), "Back");
 
     lvgl_grid_navigation_add(buttons);
