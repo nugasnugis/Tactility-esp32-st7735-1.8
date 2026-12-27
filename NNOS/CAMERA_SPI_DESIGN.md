@@ -66,10 +66,10 @@ Implemented in the main firmware:
 - Built-in Camera app registered in the ESP32 firmware.
 - QQVGA JPEG block decoding to RGB565 for the ST7735.
 - Still-photo saving to `/sdcard/DCIM/NNOS`.
+- MJPEG-in-AVI recording with final index generation (initial synchronous SD writer; performance optimization remains pending).
 - Live FPS measurement in the Camera app (not yet hardware-validated).
 
 Not implemented yet:
-- Video recording / MJPEG-AVI writer.
 - Hardware validation of wiring, boot straps, and signal integrity.
 - End-to-end throughput and 15–20 FPS benchmark on the actual boards.
 
