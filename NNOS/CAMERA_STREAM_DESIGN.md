@@ -31,7 +31,7 @@ Wi-Fi on the main ESP32 remains available for the App Center and online applicat
 - The main board decodes JPEG in blocks of at most 16×16 pixels into an RGB565 buffer and updates the ST7735.
 - Preview frames remain in RAM. They are not saved unless the user presses Shot or starts a future recording feature.
 - The 160×120 frame is centered vertically on the 160×128 display, leaving four rows above and below.
-- The Camera app measures displayed FPS. The target is 15–20 FPS, but this is not guaranteed until measured on the actual hardware.
+- The Camera app measures displayed FPS. The target is 15–20 FPS, but this is not guaranteed until measured on the actual hardware. Recording may lower the achievable rate because the initial AVI writer is synchronous.
 
 ## Photo capture
 
@@ -44,9 +44,9 @@ The initial profile is QQVGA for preview and still capture. Higher still-image r
 
 ## Video recording
 
-Video recording is not implemented yet. The planned first format is MJPEG-in-AVI: the main ESP32 receives JPEG frames, writes AVI headers/index data, and stores the file on the same microSD card.
+Video recording now writes MJPEG-in-AVI on the main ESP32. The Camera app writes AVI headers, JPEG frame chunks, and the final index to the same microSD card.
 
-The recorder must use bounded buffering and a separate SD-writer task so a slow card write does not block preview refresh. It must report dropped frames and finalize the AVI index cleanly when stopped. Unexpected power loss may leave an incomplete file.
+The first implementation writes frames synchronously from the Camera app task, outside the LVGL lock. This keeps LVGL input/rendering available but can pause acquisition of the next camera frame during SD writes. A queued SD-writer task and bounded multi-frame buffer are future optimizations. The AVI index is finalized when stopped; unexpected power loss may leave an incomplete file.
 
 ## Performance and memory constraints
 
