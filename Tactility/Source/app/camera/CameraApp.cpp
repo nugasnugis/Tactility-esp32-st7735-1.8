@@ -497,7 +497,8 @@ int32_t appMain(int argc, char* argv[]) {
         bool recordStopped = false;
         if (ctx.recordToggleRequested.exchange(false)) {
             if (ctx.recorder.isRecording()) {
-                recordStopped = !ctx.recorder.finish();
+                recordError = !ctx.recorder.finish();
+                recordStopped = !recordError;
             } else {
                 recordError = !ctx.recorder.start(ctx.videoIndex++);
             }
