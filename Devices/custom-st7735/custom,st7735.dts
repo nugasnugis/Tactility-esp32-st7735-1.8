@@ -12,7 +12,7 @@
 
 / {
         compatible = "root";
-        model = "Custom ESP32 ST7735";
+        model = "NNOS ESP32 ST7735";
 
         wifi0 {
                 compatible = "espressif,esp32-wifi-pinned";
