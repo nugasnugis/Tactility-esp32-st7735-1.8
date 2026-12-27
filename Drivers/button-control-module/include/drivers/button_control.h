@@ -16,9 +16,11 @@ struct ButtonControlConfig {
     // resulting short/long press key mapping in each mode.
     struct GpioPinSpec pin_secondary;
 
-    // Supplying all four pins enables direct directional navigation mode.
+    // Supplying all six pins enables direct directional navigation mode.
     struct GpioPinSpec pin_up;
     struct GpioPinSpec pin_down;
+    struct GpioPinSpec pin_left;
+    struct GpioPinSpec pin_right;
     struct GpioPinSpec pin_enter;
     struct GpioPinSpec pin_back;
 
