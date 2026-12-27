@@ -44,7 +44,7 @@ struct ButtonControlInternal {
     ButtonControlPendingEvent pending[BUTTON_CONTROL_PENDING_CAPACITY];
     uint8_t pending_head;
     uint8_t pending_count;
-}
+};
 
 static void push_pending(ButtonControlInternal* internal, uint32_t key, bool pressed) {
     if (internal->pending_count >= BUTTON_CONTROL_PENDING_CAPACITY) {
