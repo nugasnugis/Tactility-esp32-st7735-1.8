@@ -56,6 +56,20 @@ The exact recovery mechanism is not implemented yet. Candidate designs to evalua
 
 Do not implement a normal application that erases or overwrites its own active factory partition. That is not a safe OTA design.
 
+## Reuse Tactility's existing application installer
+
+The App Updater should build on the app framework already present in this source tree instead of inventing a second package manager:
+
+- \`app_install_package(source_path, package_id)\` installs a Tactility application package from a tar archive and verifies that the package ID matches the requested ID.
+- The archive contains \`manifest.properties\` at its root and platform app binaries under the package's expected layout.
+- The installer extracts to the app data/install area, registers app manifests, and has backup/restore behavior when replacing a package.
+- \`app_uninstall(package_id)\` removes a package and unregisters its apps.
+- The existing App Hub module already handles repository catalogues, package downloads, install/remove/update operations, and worker/event state.
+
+This means the first NNOS App Updater milestone should be an NNOS-branded entry point/configuration for the existing App Hub, with microSD package import added as a source. It should not duplicate Tactility's package extraction, compatibility checks, or install rollback logic.
+
+Before enabling this on the custom device, confirm that the app module, App Hub module, networking dependencies, and SD-backed data path are included in the generated device build. The current camera CI success does not validate this app-install path.
+
 ## Hardware constraint: 4 MB flash
 
 The current 4 MB partition table uses one \`factory\` app partition of 4032 KiB, plus NVS and PHY data. It has no \`ota_0\` / \`ota_1\` pair and no OTA data partition.
