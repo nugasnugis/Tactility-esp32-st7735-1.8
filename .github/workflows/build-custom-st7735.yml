@@ -4,12 +4,19 @@ on:
   push:
     branches:
       - custom-st7735
+      - "nnos/**"
+    paths:
+      - "Devices/custom-st7735/**"
+      - "NNOS/**"
+      - ".github/actions/build-firmware/**"
+      - ".github/workflows/build-custom-st7735.yml"
   pull_request:
     branches:
+      - custom-st7735
       - main
     paths:
       - "Devices/custom-st7735/**"
-      - "Drivers/button-control-module/**"
+      - "NNOS/**"
       - ".github/actions/build-firmware/**"
       - ".github/workflows/build-custom-st7735.yml"
 
