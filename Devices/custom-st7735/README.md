@@ -1,6 +1,6 @@
-# Custom ESP32 ST7735 (1.8")
+# NNOS ESP32 ST7735 (1.8")
 
-Device definition for a classic ESP32 board with a 160×128 ST7735 SPI display, a shared SPI microSD card, and six navigation buttons.
+Device definition for NNOS on a classic ESP32 board with 4 MB flash, a 160×128 ST7735 SPI display, shared-SPI microSD storage, and six navigation buttons.
 
 ## Hardware configuration
 
@@ -24,6 +24,10 @@ Device definition for a classic ESP32 board with a 160×128 ST7735 SPI display, 
 The display is configured for 160×128 pixels, swapped axes, mirrored Y, BGR color order, and a 20 MHz SPI pixel clock. The SD card shares SPI2 at 20 MHz and is mounted at `/sdcard` for user data.
 
 All six buttons use internal pull-ups and active-low logic. The GPIO controller count is 40, matching the classic ESP32 GPIO index range; the highest GPIO used by this board is GPIO33.
+
+## Flash and update constraints
+
+The target uses the 4 MB application partition layout. It currently has one factory app slot, not dual OTA slots. See [NNOS update design](../../NNOS/UPDATE_DESIGN.md) before attempting firmware updates.
 
 ## Build
 
