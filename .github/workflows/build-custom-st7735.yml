@@ -8,6 +8,9 @@ on:
     paths:
       - "Devices/custom-st7735/**"
       - "NNOS/**"
+      - "Modules/nnos-camera-module/**"
+      - "Tactility/Source/app/camera/**"
+      - "Tactility/Source/InitApps.cpp"
       - ".github/actions/build-firmware/**"
       - ".github/workflows/build-custom-st7735.yml"
   pull_request:
