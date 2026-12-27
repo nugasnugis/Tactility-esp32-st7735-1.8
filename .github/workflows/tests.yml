@@ -5,6 +5,7 @@ on:
       - main
       - beta
       - stable
+      - "nnos/**"
   pull_request:
     types: [ opened, synchronize, reopened ]
 jobs:
