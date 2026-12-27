@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifdef ESP_PLATFORM
+#ifdef NNOS_CAMERA_SUPPORTED
 
 #include <nnos_camera/nnos_camera.h>
 
@@ -606,4 +606,4 @@ extern const ::AppManifest manifest = {
 
 } // namespace tt::app::camera
 
-#endif // ESP_PLATFORM
+#endif // NNOS_CAMERA_SUPPORTED
