@@ -1,13 +1,13 @@
 # NNOS
 
-NNOS is a lightweight handheld-style operating system built on Tactility for a classic ESP32 (4 MB flash), a 160×128 ST7735 display, a shared-SPI microSD card, six navigation buttons, and an optional ESP32-CAM companion.
+NNOS is a lightweight handheld-style operating system built on Tactility for a classic ESP32 (4 MB flash), a 160×128 ST7735 display, a shared-SPI microSD card, six navigation buttons, and an optional wired SPI ESP32-CAM companion.
 
 ## Current hardware target
 
 - Main MCU: classic ESP32, 4 MB SPI flash, no PSRAM assumed.
 - Display: ST7735, 160×128.
 - Storage: microSD at `/sdcard`.
-- Camera: separate ESP32-CAM board connected over Wi-Fi. The main ESP32 is the viewer/controller and the only microSD storage host; the ESP32-CAM has no microSD card.
+- Camera: separate AI-Thinker ESP32-CAM connected over wired SPI (SPI3 master on the main board, VSPI slave on the camera). The main ESP32 is the viewer/controller and the only microSD storage host; the ESP32-CAM has no microSD card.
 - Input: UP, DOWN, LEFT, RIGHT, ENTER, BACK.
 
 The pin mapping is maintained in [the device definition](../Devices/custom-st7735/custom,st7735.dts).
@@ -27,11 +27,11 @@ The pin mapping is maintained in [the device definition](../Devices/custom-st773
 | Board/display/buttons/microSD definition | Existing device target |
 | NNOS identity and architecture docs | Foundation branch |
 | App Updater (microSD packages) | Architecture defined; runtime installer not yet implemented |
-| ESP32-CAM companion firmware | AI-Thinker HTTP + MJPEG stream added; GitHub Actions build passed; physical hardware validation not yet done |
-| Camera live preview | Camera MJPEG endpoint implemented; main-board receiver, JPEG display path, and 15–20 FPS hardware benchmark pending |
+| ESP32-CAM companion firmware | SPI slave transport and legacy HTTP diagnostics added; latest build validation pending; physical hardware validation not yet done |
+| Camera live preview | Camera-side SPI frame/chunk transport implemented; main-board SPI3 master, JPEG display path, and 15–20 FPS hardware benchmark pending |
 | Single-card camera storage | Architecture defined: captures and recordings are stored only on the main-board microSD; writer implementation pending |
 | System Updater (SD + Wi-Fi staging) | Separate design defined; download/staging implementation pending |
 | Firmware Installer / recovery | Not implemented; protected recovery path required before writing firmware |
 | OTA A/B rollback | Does not fit the current 4 MB partition layout with the current firmware image |
 
-See [Update design](UPDATE_DESIGN.md), [App development](APP_DEVELOPMENT.md), [camera/single-card architecture](CAMERA_STREAM_DESIGN.md), and the [ESP32-CAM hardware test checklist](CAMERA_HARDWARE_TEST.md).
+See [Update design](UPDATE_DESIGN.md), [App development](APP_DEVELOPMENT.md), [camera/single-card architecture](CAMERA_STREAM_DESIGN.md), [wired SPI protocol and pinout](CAMERA_SPI_DESIGN.md), and the [ESP32-CAM hardware test checklist](CAMERA_HARDWARE_TEST.md).
