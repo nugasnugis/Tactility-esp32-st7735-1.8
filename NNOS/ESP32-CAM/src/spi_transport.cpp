@@ -237,7 +237,7 @@ bool nnos_camera_spi_start(bool camera_ready) {
   NnosCamSpiHello hello{};
   hello.protocol_version = NNOS_CAM_SPI_VERSION;
   hello.max_payload = NNOS_CAM_SPI_PAYLOAD_SIZE;
-  hello.capabilities = 0x03u;
+  hello.capabilities = sensorReady ? 0x03u : 0u;
   stagePacket(NNOS_CAM_SPI_RSP_HELLO, 0, 0, &hello, sizeof(hello));
 
   const BaseType_t taskResult =
