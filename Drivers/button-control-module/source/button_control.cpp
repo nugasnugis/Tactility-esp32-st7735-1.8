@@ -38,9 +38,11 @@ struct ButtonControlInternal {
     ButtonControlButtonState secondary;
     ButtonControlButtonState up;
     ButtonControlButtonState down;
+    ButtonControlButtonState left;
+    ButtonControlButtonState right;
     ButtonControlButtonState enter;
     ButtonControlButtonState back;
-    bool four_button_mode;
+    bool directional_mode;
     ButtonControlPendingEvent pending[BUTTON_CONTROL_PENDING_CAPACITY];
     uint8_t pending_head;
     uint8_t pending_count;
@@ -104,6 +106,8 @@ static void release_all_buttons(ButtonControlInternal* internal) {
     release_button(&internal->secondary);
     release_button(&internal->up);
     release_button(&internal->down);
+    release_button(&internal->left);
+    release_button(&internal->right);
     release_button(&internal->enter);
     release_button(&internal->back);
 }
@@ -119,22 +123,30 @@ static error_t start(Device* device) {
 
     const bool has_up = config->pin_up.gpio_controller != nullptr;
     const bool has_down = config->pin_down.gpio_controller != nullptr;
+    const bool has_left = config->pin_left.gpio_controller != nullptr;
+    const bool has_right = config->pin_right.gpio_controller != nullptr;
     const bool has_enter = config->pin_enter.gpio_controller != nullptr;
     const bool has_back = config->pin_back.gpio_controller != nullptr;
-    const bool any_four_button_pin = has_up || has_down || has_enter || has_back;
+    const bool any_directional_pin = has_up || has_down || has_left || has_right || has_enter || has_back;
 
     error_t error = ERROR_NONE;
-    if (any_four_button_pin) {
-        if (!(has_up && has_down && has_enter && has_back)) {
-            LOG_E(TAG, "Four-button mode requires UP, DOWN, ENTER and BACK pins");
+    if (any_directional_pin) {
+        if (!(has_up && has_down && has_left && has_right && has_enter && has_back)) {
+            LOG_E(TAG, "Six-button mode requires UP, DOWN, LEFT, RIGHT, ENTER and BACK pins");
             free(internal);
             return ERROR_RESOURCE;
         }
 
-        internal->four_button_mode = true;
+        internal->directional_mode = true;
         error = acquire_button(config->pin_up, CODEPOINT_ARROW_UP, CODEPOINT_ARROW_UP, &internal->up);
         if (error == ERROR_NONE) {
             error = acquire_button(config->pin_down, CODEPOINT_ARROW_DOWN, CODEPOINT_ARROW_DOWN, &internal->down);
+        }
+        if (error == ERROR_NONE) {
+            error = acquire_button(config->pin_left, CODEPOINT_ARROW_LEFT, CODEPOINT_ARROW_LEFT, &internal->left);
+        }
+        if (error == ERROR_NONE) {
+            error = acquire_button(config->pin_right, CODEPOINT_ARROW_RIGHT, CODEPOINT_ARROW_RIGHT, &internal->right);
         }
         if (error == ERROR_NONE) {
             error = acquire_button(config->pin_enter, CODEPOINT_ENTER, CODEPOINT_ENTER, &internal->enter);
@@ -232,9 +244,11 @@ static error_t button_control_read_key(Device* device, KeyboardKeyData* data) {
     const auto* config = GET_CONFIG(device);
     auto* internal = static_cast<ButtonControlInternal*>(device_get_driver_data(device));
 
-    if (internal->four_button_mode) {
+    if (internal->directional_mode) {
         poll_button(config, internal, &internal->up);
         poll_button(config, internal, &internal->down);
+        poll_button(config, internal, &internal->left);
+        poll_button(config, internal, &internal->right);
         poll_button(config, internal, &internal->enter);
         poll_button(config, internal, &internal->back);
     } else {
