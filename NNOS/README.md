@@ -27,9 +27,9 @@ The pin mapping is maintained in [the device definition](../Devices/custom-st773
 | Board/display/buttons/microSD definition | Existing device target |
 | NNOS identity and architecture docs | Foundation branch |
 | App Updater (microSD packages) | Architecture defined; runtime installer not yet implemented |
-| ESP32-CAM companion firmware | SPI slave transport and legacy HTTP diagnostics added; latest build validation pending; physical hardware validation not yet done |
-| Camera live preview | Camera-side SPI frame/chunk transport implemented; main-board SPI3 master, JPEG display path, and 15–20 FPS hardware benchmark pending |
-| Single-card camera storage | Architecture defined: captures and recordings are stored only on the main-board microSD; writer implementation pending |
+| ESP32-CAM companion firmware | SPI slave transport added; latest build validation pending; physical hardware validation not yet done |
+| Camera live preview | SPI slave + main SPI3 master + built-in Camera viewer/JPEG block decode implemented; physical wiring and 15–20 FPS benchmark pending |
+| Single-card camera storage | Still-photo capture saves to `/sdcard/DCIM/NNOS`; video writer pending |
 | System Updater (SD + Wi-Fi staging) | Separate design defined; download/staging implementation pending |
 | Firmware Installer / recovery | Not implemented; protected recovery path required before writing firmware |
 | OTA A/B rollback | Does not fit the current 4 MB partition layout with the current firmware image |
