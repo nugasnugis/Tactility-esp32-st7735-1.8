@@ -76,3 +76,27 @@ The actual installed-app directory is managed by Tactility's app subsystem and d
 ## Planned built-in apps
 
 The initial app set is intentionally small: Settings, File Browser, Gallery (SD images), Camera Viewer (ESP32-CAM still/stream), and a lightweight Network/Google Search client. A WhatsApp app can only be a small API-backed companion client; it cannot run the Android WhatsApp application on this MCU.
+
+
+## Built-in apps and downloadable apps
+
+The firmware already links Tactility's `app-module` and `app-hub-module` from `Tactility/CMakeLists.txt`. `Tactility/Source/InitApps.cpp` registers the built-in App Hub, Files, Image Viewer, Notes, Terminal, launcher, and system settings apps. This provides the initial built-in + downloadable-app foundation without adding a second package manager.
+
+NNOS application direction:
+
+| App | Initial implementation source | Purpose |
+|---|---|---|
+| Launcher | Existing Tactility launcher, NNOS branding to follow | Home screen and app navigation |
+| App Center | Existing Tactility App Hub | Browse, install, update, and remove compatible packages over Wi-Fi |
+| Files | Existing Tactility Files app | Browse the main microSD card |
+| Gallery | Existing Tactility Image Viewer + Files | Open supported images from microSD; a dedicated gallery view can follow |
+| Settings | Existing Tactility settings apps | Display, Wi-Fi, date/time, language, and system settings |
+| Camera | New NNOS app, pending main-board SPI master | Live preview, capture, and recording controls |
+| System Monitor | Planned NNOS app | Heap, CPU, storage, camera transport and FPS diagnostics |
+| Browser / Search | Planned lightweight network apps | Online content; not a desktop browser |
+
+The App Center is the downloadable-app plane. Camera traffic is separate: it uses the wired SPI cable and does not depend on Wi-Fi. Wi-Fi remains available on the main ESP32 for App Center catalogues and other online apps.
+
+The 160×128 display and classic ESP32 RAM budget require compact app interfaces and bounded allocations. Large web pages, Android APKs, desktop applications, and arbitrary Linux binaries are not supported. App packages must be built for the exact NNOS/Tactility SDK and ESP32 ABI.
+
+A future NNOS-branded App Center can wrap or reskin the existing App Hub UI, but it should continue using `app_hub_*` APIs and the native repository/catalogue format rather than creating a parallel installer.
