@@ -32,3 +32,18 @@ The target uses the 4 MB application partition layout. It currently has one fact
 ## Build
 
 Select the device with `python device.py custom-st7735`. GitHub Actions discovers this board from `device.properties` and builds its firmware using the repository's ESP-IDF workflow.
+
+
+## Wired ESP32-CAM companion
+
+The optional AI-Thinker ESP32-CAM uses a separate SPI3/VSPI link; it does not share the display/microSD SPI2 bus.
+
+| Camera link signal | Main ESP32 GPIO |
+|---|---:|
+| SCLK | 13 |
+| MOSI | 21 |
+| MISO | 34 (input-only) |
+| CS | 15 |
+| READY | 35 (input-only) |
+
+These pins are reserved by the NNOS camera master module. GPIO15 is a boot-strapping pin and must remain high during reset. The camera board's matching pinout and pull resistor requirements are documented in [NNOS camera SPI design](../../NNOS/CAMERA_SPI_DESIGN.md).
