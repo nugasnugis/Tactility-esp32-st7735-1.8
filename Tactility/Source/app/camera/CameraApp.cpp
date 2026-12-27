@@ -493,16 +493,13 @@ int32_t appMain(int argc, char* argv[]) {
         const error_t captureResult =
             nnos_camera_spi_capture_jpeg(jpeg, JPEG_CAPACITY, &jpegSize, &width, &height);
 
+        bool recordError = false;
+        bool recordStopped = false;
         if (ctx.recordToggleRequested.exchange(false)) {
             if (ctx.recorder.isRecording()) {
-                ctx.recorder.finish();
+                recordStopped = !ctx.recorder.finish();
             } else {
-                ctx.recorder.start(ctx.videoIndex++);
-            }
-        }
-        if (captureResult == ERROR_NONE && ctx.recorder.isRecording()) {
-            if (!ctx.recorder.append(jpeg, jpegSize)) {
-                ctx.recorder.finish();
+                recordError = !ctx.recorder.start(ctx.videoIndex++);
             }
         }
 
@@ -547,13 +544,29 @@ int32_t appMain(int argc, char* argv[]) {
             window_manager_end(window);
         }
 
-        // File I/O runs outside the window-manager/LVGL lock.
+        // File I/O runs outside the window-manager/LVGL lock, after the preview has been updated.
+        if (captureResult == ERROR_NONE && ctx.recorder.isRecording()) {
+            if (!ctx.recorder.append(jpeg, jpegSize)) {
+                ctx.recorder.finish();
+                recordError = true;
+            }
+        }
         if (saveRequested && captureResult == ERROR_NONE) {
             saved = savePhoto(ctx, jpeg, jpegSize, savedPath, sizeof(savedPath));
             WindowContent statusContent{};
             if (window_manager_begin(window, &statusContent)) {
                 if (ctx.status != nullptr) {
                     lv_label_set_text(ctx.status, saved ? "Photo saved to /DCIM/NNOS" : "Photo save failed");
+                }
+                window_manager_end(window);
+            }
+        }
+
+        if (recordError || recordStopped) {
+            WindowContent statusContent{};
+            if (window_manager_begin(window, &statusContent)) {
+                if (ctx.status != nullptr) {
+                    lv_label_set_text(ctx.status, recordError ? "Video recording failed" : "Video saved to /DCIM/NNOS");
                 }
                 window_manager_end(window);
             }
