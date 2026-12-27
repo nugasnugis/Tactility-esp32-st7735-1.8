@@ -36,6 +36,8 @@ class MjpegAviWriter {
     FILE* file_ = nullptr;
     FILE* index_ = nullptr;
     char indexPath_[96]{};
+    char videoPath_[96]{};
+    bool failed_ = false;
     long riffSizePosition_ = 0;
     long hdrlSizePosition_ = 0;
     long strlSizePosition_ = 0;
@@ -109,6 +111,8 @@ public:
         if (!foundPath) return false;
 
         snprintf(indexPath_, sizeof(indexPath_), "/sdcard/DCIM/NNOS/.nnos-video-index.tmp");
+        snprintf(videoPath_, sizeof(videoPath_), "%s", videoPath);
+        failed_ = false;
         file_ = fopen(videoPath, "wb+");
         index_ = fopen(indexPath_, "wb+");
         if (file_ == nullptr || index_ == nullptr) {
@@ -178,6 +182,7 @@ public:
         ok = ok && write32(file_, 0) && writeFourCC(file_, "movi");
         moviDataStart_ = ftell(file_);
         if (!ok || moviDataStart_ < 0) {
+            failed_ = true;
             finish();
             return false;
         }
@@ -197,11 +202,13 @@ public:
         const uint32_t frameSize = static_cast<uint32_t>(size);
 
         if (!writeFourCC(file_, "00dc") || !write32(file_, frameSize) ||
-            fwrite(jpeg, 1, size, file_) != size) return false;
-        if ((size & 1u) != 0 && fputc(0, file_) == EOF) return false;
-
-        if (!writeFourCC(index_, "00dc") || !write32(index_, 0x10) ||
-            !write32(index_, offset) || !write32(index_, frameSize)) return false;
+            fwrite(jpeg, 1, size, file_) != size ||
+            ((size & 1u) != 0 && fputc(0, file_) == EOF) ||
+            !writeFourCC(index_, "00dc") || !write32(index_, 0x10) ||
+            !write32(index_, offset) || !write32(index_, frameSize)) {
+            failed_ = true;
+            return false;
+        }
 
         ++frameCount_;
         if (frameSize > maxFrameSize_) maxFrameSize_ = frameSize;
@@ -212,6 +219,14 @@ public:
         if (!isRecording()) {
             closeAndRemoveIndex();
             return true;
+        }
+        if (failed_ || frameCount_ == 0) {
+            fclose(file_);
+            file_ = nullptr;
+            closeAndRemoveIndex();
+            if (videoPath_[0] != '\\0') remove(videoPath_);
+            videoPath_[0] = '\\0';
+            return false;
         }
 
         bool ok = true;
@@ -263,7 +278,9 @@ public:
         if (fclose(file_) != 0) ok = false;
         file_ = nullptr;
         closeAndRemoveIndex();
-        return ok && frameCount_ > 0;
+        if (!ok && videoPath_[0] != '\\0') remove(videoPath_);
+        videoPath_[0] = '\\0';
+        return ok;
     }
 };
 
@@ -397,17 +414,17 @@ void createWidgets(lv_obj_t* root, Context& ctx) {
     lv_obj_set_style_border_width(buttons, 0, LV_STATE_DEFAULT);
 
     auto* capture = lv_button_create(buttons);
-    lv_obj_set_size(capture, 52, 20);
+    lv_obj_set_size(capture, 44, 20);
     lv_obj_add_event_cb(capture, onCapture, LV_EVENT_SHORT_CLICKED, &ctx);
     lv_label_set_text(lv_label_create(capture), "Shot");
 
     auto* record = lv_button_create(buttons);
-    lv_obj_set_size(record, 52, 20);
+    lv_obj_set_size(record, 44, 20);
     lv_obj_add_event_cb(record, onRecord, LV_EVENT_SHORT_CLICKED, &ctx);
     lv_label_set_text(lv_label_create(record), "Rec");
 
     auto* back = lv_button_create(buttons);
-    lv_obj_set_size(back, 52, 20);
+    lv_obj_set_size(back, 44, 20);
     lv_obj_add_event_cb(back, onBack, LV_EVENT_SHORT_CLICKED, &ctx);
     lv_label_set_text(lv_label_create(back), "Back");
 
