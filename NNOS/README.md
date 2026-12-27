@@ -27,11 +27,11 @@ The pin mapping is maintained in [the device definition](../Devices/custom-st773
 | Board/display/buttons/microSD definition | Existing device target |
 | NNOS identity and architecture docs | Foundation branch |
 | App Updater (microSD packages) | Architecture defined; runtime installer not yet implemented |
-| ESP32-CAM companion firmware | AI-Thinker HTTP + MJPEG stream added; CI build pending and hardware validation not yet done |
+| ESP32-CAM companion firmware | AI-Thinker HTTP + MJPEG stream added; GitHub Actions build passed; physical hardware validation not yet done |
 | Camera live preview | Camera MJPEG endpoint implemented; main-board receiver, JPEG display path, and 15–20 FPS hardware benchmark pending |
 | Single-card camera storage | Architecture defined: captures and recordings are stored only on the main-board microSD; writer implementation pending |
 | System Updater (SD + Wi-Fi staging) | Separate design defined; download/staging implementation pending |
 | Firmware Installer / recovery | Not implemented; protected recovery path required before writing firmware |
 | OTA A/B rollback | Does not fit the current 4 MB partition layout with the current firmware image |
 
-See [Update design](UPDATE_DESIGN.md), [App development](APP_DEVELOPMENT.md), and [camera/single-card architecture](CAMERA_STREAM_DESIGN.md).
+See [Update design](UPDATE_DESIGN.md), [App development](APP_DEVELOPMENT.md), [camera/single-card architecture](CAMERA_STREAM_DESIGN.md), and the [ESP32-CAM hardware test checklist](CAMERA_HARDWARE_TEST.md).
