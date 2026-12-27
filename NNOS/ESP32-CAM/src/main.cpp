@@ -63,7 +63,7 @@ bool startCamera() {
   config.pin_reset = CAM_RESET;
   config.xclk_freq_hz = 20000000;
   config.pixel_format = PIXFORMAT_JPEG;
-  config.frame_size = FRAMESIZE_QVGA; // 320x240 live source; main MCU scales to 160x128.
+  config.frame_size = FRAMESIZE_QQVGA; // 160x120 live source; matches the ST7735 width.
   config.jpeg_quality = 14;
   config.fb_count = psramFound() ? 2 : 1;
 
@@ -176,7 +176,7 @@ void handleStream() {
       "Connection: close\r\n\r\n");
 
   // Continuous live frames: no recording and no SD access on this camera board.
-  // QVGA JPEG is a bandwidth/quality compromise; the main MCU scales it to ST7735.
+  // QQVGA JPEG keeps latency and bandwidth low; it maps directly to 160 px display width.
   while (client.connected()) {
     camera_fb_t* frame = esp_camera_fb_get();
     if (!frame) {
