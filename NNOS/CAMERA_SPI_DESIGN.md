@@ -55,17 +55,22 @@ The master must validate magic, protocol version, sequence, frame ID, payload le
 
 Implemented in the camera firmware:
 - SPI slave initialization on VSPI.
-- READY handshake output.
+- READY handshake output; the DMA transaction is queued before READY is asserted.
 - PING, CAPTURE_NEXT, READ_CHUNK, and RELEASE_FRAME request handling.
 - Fixed-size DMA-capable buffers and payload CRC32.
 - Frame IDs and bounded chunk reads.
 
+Implemented in the main firmware:
+- SPI3 master driver with READY timeout, packet validation, CRC checks, JPEG chunk reassembly, and frame release.
+- Built-in Camera app registered in the ESP32 firmware.
+- QQVGA JPEG block decoding to RGB565 for the ST7735.
+- Still-photo saving to `/sdcard/DCIM/NNOS`.
+- Live FPS measurement in the Camera app (not yet hardware-validated).
+
 Not implemented yet:
-- Main-board SPI master driver on SPI3.
-- Main-board Camera Viewer UI and JPEG block display callback.
-- Capture-to-microSD file writer.
 - Video recording / MJPEG-AVI writer.
-- End-to-end throughput and 15–20 FPS benchmark.
+- Hardware validation of wiring, boot straps, and signal integrity.
+- End-to-end throughput and 15–20 FPS benchmark on the actual boards.
 
 The camera firmware still retains its older HTTP/Wi-Fi endpoints as a diagnostic/compatibility path for now. The intended normal live-preview data path is wired SPI; the main firmware does not yet consume it.
 
