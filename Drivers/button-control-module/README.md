@@ -8,17 +8,19 @@ Devicetree binding: `tactility,button-control` (see `bindings/tactility,button-c
 
 - **One button:** `pin-primary` only. Short press moves focus to the next control; long press activates it.
 - **Two buttons:** `pin-primary` short press activates, long press sends Escape; `pin-secondary` short press moves focus next, long press moves focus previous.
-- **Four buttons:** provide all of `pin-up`, `pin-down`, `pin-enter`, and `pin-back`. They send Up, Down, Enter, and Escape respectively. In this mode each button sends its key on release and `long-press-ms` is not used. Partial four-button configurations are rejected.
+- **Six buttons:** provide all of `pin-up`, `pin-down`, `pin-left`, `pin-right`, `pin-enter`, and `pin-back`. They send the corresponding arrow keys, Enter, and Escape. Each button sends its key on release; `long-press-ms` is not used. Partial directional configurations are rejected.
 
 Short/long press in the legacy modes is decided on release by comparing the hold duration with `long-press-ms`.
 
-## Four-button example
+## Six-button example
 
 ```dts
 buttons {
     compatible = "tactility,button-control";
     pin-up = <&gpio0 32 GPIO_FLAG_PULL_UP>;
     pin-down = <&gpio0 33 GPIO_FLAG_PULL_UP>;
+    pin-left = <&gpio0 27 GPIO_FLAG_PULL_UP>;
+    pin-right = <&gpio0 14 GPIO_FLAG_PULL_UP>;
     pin-enter = <&gpio0 25 GPIO_FLAG_PULL_UP>;
     pin-back = <&gpio0 26 GPIO_FLAG_PULL_UP>;
     active-low;
