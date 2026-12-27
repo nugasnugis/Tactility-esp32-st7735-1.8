@@ -58,8 +58,8 @@ bool startCamera() {
   config.pin_pclk = CAM_PCLK;
   config.pin_vsync = CAM_VSYNC;
   config.pin_href = CAM_HREF;
-  config.pin_sscb_sda = CAM_SIOD;
-  config.pin_sscb_scl = CAM_SIOC;
+  config.pin_sccb_sda = CAM_SIOD;
+  config.pin_sccb_scl = CAM_SIOC;
   config.pin_pwdn = CAM_PWDN;
   config.pin_reset = CAM_RESET;
   config.xclk_freq_hz = 20000000;
@@ -142,8 +142,19 @@ void handleCapture() {
   server.sendHeader("Content-Disposition", "inline; filename=nnos-capture.jpg");
   server.setContentLength(frame->len);
   server.send(200, "image/jpeg", "");
-  const size_t written = client.write(frame->buf, frame->len);
-  if (written == frame->len) ++captureCount;
+  size_t offset = 0;
+  uint32_t lastProgress = millis();
+  while (offset < frame->len && client.connected()) {
+    const size_t written = client.write(frame->buf + offset, frame->len - offset);
+    if (written > 0) {
+      offset += written;
+      lastProgress = millis();
+    } else {
+      if (millis() - lastProgress > 3000) break;
+      delay(1);
+    }
+  }
+  if (offset == frame->len) ++captureCount;
   esp_camera_fb_return(frame);
 }
 
