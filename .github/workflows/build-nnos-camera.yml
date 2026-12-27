@@ -1,0 +1,42 @@
+name: Build NNOS ESP32-CAM
+
+on:
+  push:
+    branches:
+      - "nnos/**"
+    paths:
+      - "NNOS/ESP32-CAM/**"
+      - ".github/workflows/build-nnos-camera.yml"
+  pull_request:
+    branches:
+      - custom-st7735
+    paths:
+      - "NNOS/ESP32-CAM/**"
+      - ".github/workflows/build-nnos-camera.yml"
+  workflow_dispatch:
+
+jobs:
+  build-camera:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-\${{ runner.os }}-\${{ hashFiles('NNOS/ESP32-CAM/platformio.ini') }}
+          restore-keys: pio-\${{ runner.os }}-
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+      - name: Build AI-Thinker firmware
+        working-directory: NNOS/ESP32-CAM
+        run: pio run
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NNOS-ESP32-CAM-AI-Thinker
+          path: NNOS/ESP32-CAM/.pio/build/ai_thinker_esp32cam/firmware.bin
+          if-no-files-found: error
+          retention-days: 14
