@@ -5,7 +5,7 @@
 #include <Tactility/TactilityPrivate.h>
 #include <Tactility/lvgl/Fonts.h>
 
-#ifdef NNOS_CAMERA_SUPPORTED
+#ifdef ESP_PLATFORM
 #include <sdkconfig.h>
 #endif
 
@@ -101,7 +101,7 @@ namespace app {
     namespace wificonnect { extern const ::AppManifest manifest; }
     namespace wifimanage { extern const ::AppManifest manifest; }
 
-#ifdef NNOS_CAMERA_SUPPORTED
+#ifdef ESP_PLATFORM
 #if CONFIG_TT_TDECK_WORKAROUND == 1
     namespace keyboardsettings { extern const ::AppManifest manifest; } // T-Deck only for now
 #endif
@@ -197,7 +197,7 @@ static void registerInternalApps() {
 
     app_manager_add(&app::development::manifest);
     app_manager_add(&app::developmentprompt::manifest);
-#ifdef NNOS_CAMERA_SUPPORTED
+#ifdef ESP_PLATFORM
 #if defined(CONFIG_TT_TDECK_WORKAROUND)
         app_manager_add(&app::keyboardsettings::manifest);
 #endif
