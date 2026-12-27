@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <nnos_camera/nnos_camera.h>
 
-#include "../../../../NNOS/camera-spi-protocol.h"
+#include "../../../NNOS/camera-spi-protocol.h"
 
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_err.h"
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -183,7 +184,7 @@ error_t nnos_camera_spi_init(void) {
     busConfig.max_transfer_sz = NNOS_CAM_SPI_TRANSFER_SIZE;
 
     const esp_err_t busResult = spi_bus_initialize(CAMERA_HOST, &busConfig, SPI_DMA_CH_AUTO);
-    if (busResult != ESP_OK && busResult != ESP_ERR_INVALID_STATE) {
+    if (busResult != ESP_OK) {
         return ERROR_RESOURCE;
     }
 
@@ -208,8 +209,12 @@ error_t nnos_camera_spi_ping(void) {
     xSemaphoreTake(cameraMutex, portMAX_DELAY);
     NnosCamSpiHeader response{};
     NnosCamSpiHello hello{};
+    uint8_t payload[NNOS_CAM_SPI_PAYLOAD_SIZE]{};
     const error_t result = commandExchange(NNOS_CAM_SPI_CMD_PING, 0, nullptr, 0,
-                                            &response, reinterpret_cast<uint8_t*>(&hello));
+                                            &response, payload);
+    if (result == ERROR_NONE && response.payload_length == sizeof(hello)) {
+        memcpy(&hello, payload, sizeof(hello));
+    }
     xSemaphoreGive(cameraMutex);
     if (result != ERROR_NONE) {
         return result;
