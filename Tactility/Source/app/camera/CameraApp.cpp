@@ -224,8 +224,8 @@ public:
             fclose(file_);
             file_ = nullptr;
             closeAndRemoveIndex();
-            if (videoPath_[0] != '\\0') remove(videoPath_);
-            videoPath_[0] = '\\0';
+            if (videoPath_[0] != '\0') remove(videoPath_);
+            videoPath_[0] = '\0';
             return false;
         }
 
@@ -278,8 +278,8 @@ public:
         if (fclose(file_) != 0) ok = false;
         file_ = nullptr;
         closeAndRemoveIndex();
-        if (!ok && videoPath_[0] != '\\0') remove(videoPath_);
-        videoPath_[0] = '\\0';
+        if (!ok && videoPath_[0] != '\0') remove(videoPath_);
+        videoPath_[0] = '\0';
         return ok;
     }
 };
