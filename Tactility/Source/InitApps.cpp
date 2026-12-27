@@ -47,6 +47,9 @@ namespace app {
     namespace appearancesettings { extern const ::AppManifest manifest; }
     namespace fontsettings { extern const ::AppManifest manifest; }
     namespace apphubdetails { extern const ::AppManifest manifest; }
+#ifdef ESP_PLATFORM
+    namespace camera { extern const ::AppManifest manifest; }
+#endif
     namespace appdetails { extern const ::AppManifest manifest; }
     namespace soundsettings { extern const ::AppManifest manifest; }
     namespace boot { extern const ::AppManifest manifest; }
@@ -161,6 +164,9 @@ static void registerInternalApps() {
     app_manager_add(&app::fileselection::manifest);
     app_manager_add(&app::i2cscanner::manifest);
     app_manager_add(&app::imageviewer::manifest);
+#ifdef ESP_PLATFORM
+    app_manager_add(&app::camera::manifest);
+#endif
     app_manager_add(&app::inputdialog::manifest);
     app_manager_add(&app::launcher::manifest);
     app_manager_add(&app::locationsettings::manifest);
