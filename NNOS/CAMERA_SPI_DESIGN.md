@@ -10,7 +10,7 @@ Protocol definitions are shared in `NNOS/camera-spi-protocol.h`.
 
 ## Proposed wiring
 
-All signals are 3.3 V logic. Connect grounds together. Do not connect the 5 V rails of the two boards together; power the ESP32-CAM from a stable 5 V supply sized for camera and Wi-Fi current peaks, and power the main board according to its normal supply design.
+All signals are 3.3 V logic. Connect grounds together. Do not connect the 5 V rails of the two boards together; power the ESP32-CAM from a stable 5 V supply sized for camera current peaks, and power the main board according to its normal supply design.
 
 | Signal | Main ESP32 (SPI master) | AI-Thinker ESP32-CAM (SPI slave) |
 |---|---:|---:|
@@ -41,15 +41,16 @@ Every transaction is exactly 1024 bytes:
 - up to 1004 bytes of payload
 - payload CRC32 in the header
 
-The camera stages one response. READY is high while that response is available. The master waits for READY, clocks one 1024-byte transaction containing its next request, and receives the previously staged response. The camera validates and processes the request, stages its response, and asserts READY again. This one-transaction pipeline avoids requiring a second SPI transfer solely to acknowledge each command.
+The camera stages one response. READY is high while that response is available. The master waits for READY, clocks one 1024-byte transaction containing its next request, and receives the previously staged response. The camera validates and processes the request, stages its response, and asserts READY again. The master then clocks a NOP transaction to receive the response to the command it just sent. The NOP is an explicit pipeline flush; the implementation uses this two-transaction exchange for each command.
 
 Commands:
+- `NOP`: pipeline flush / no-op acknowledgment.
 - `PING`: protocol and capability handshake.
 - `CAPTURE_NEXT`: capture and hold one fresh JPEG frame; returns dimensions and byte length.
 - `READ_CHUNK`: read a bounded portion of the held JPEG frame.
 - `RELEASE_FRAME`: release the camera frame buffer after the main board has received the whole image.
 
-The master must validate magic, protocol version, sequence, frame ID, payload length, and CRC before consuming data. It must release every held frame even when a transfer fails. A timeout/reset recovery command and a complete main-board driver are still required.
+The master validates magic, protocol version, sequence, frame ID, payload length, and CRC before consuming data. It releases the held frame after successful reassembly and attempts release after transfer failures. A dedicated recovery/reset command is still future work.
 
 ## Current implementation boundary
 
@@ -72,7 +73,7 @@ Not implemented yet:
 - Hardware validation of wiring, boot straps, and signal integrity.
 - End-to-end throughput and 15–20 FPS benchmark on the actual boards.
 
-The camera firmware still retains its older HTTP/Wi-Fi endpoints as a diagnostic/compatibility path for now. The intended normal live-preview data path is wired SPI; the main firmware does not yet consume it.
+The camera firmware is SPI-only; its old HTTP/Wi-Fi server and provisioning code have been removed.
 
 ## Performance targets
 
