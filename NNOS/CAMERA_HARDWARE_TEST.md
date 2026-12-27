@@ -51,7 +51,9 @@ The pin map is a proposed wiring plan, not a claim of physical validation. Verif
 5. Confirm the app detects the camera and displays live frames.
 6. Press **Shot** and confirm a JPEG appears under `/sdcard/DCIM/NNOS`.
 7. Repeat capture several times and open the images in Gallery/Files.
-8. Leave preview running for at least five minutes. Watch for resets, freezes, corrupted frames, or camera disconnects.
+8. Press **Rec**, record for at least 30 seconds, then press **Rec** again to finalize the AVI.
+9. Copy the AVI to a PC and verify it plays, has the expected duration, and has no corrupt frames.
+10. Leave preview running for at least five minutes. Watch for resets, freezes, corrupted frames, or camera disconnects.
 
 ## Measurements to record
 
@@ -60,6 +62,7 @@ The pin map is a proposed wiring plan, not a claim of physical validation. Verif
 - JPEG frame width/height and byte size.
 - JPEG chunk CRC/reassembly errors.
 - Still-photo file size and whether the file opens.
+- AVI file size, playback duration, frame count, and playback integrity.
 - Measured displayed FPS (target 15–20, not guaranteed).
 - Heap free before and during preview.
 - Camera supply voltage stability and board temperature by touch/measurement.
@@ -79,6 +82,8 @@ Do not mark an item passed until it has been tested on the actual hardware.
 | Live preview stability | Not tested | |
 | Still photo saved to main microSD | Not tested | |
 | Gallery opens saved JPEG | Not tested | |
+| Record/stop creates valid AVI | Not tested | |
+| AVI plays on PC without corruption | Not tested | |
 | Measured FPS (target 15–20) | Not tested | |
 | Five-minute preview soak test | Not tested | |
 
