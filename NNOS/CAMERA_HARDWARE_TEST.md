@@ -71,3 +71,35 @@ Do not mark any item passed until it has been tested on the actual board.
 | MJPEG stream | Not tested | |
 | Sustained stream stability | Not tested | |
 | Measured FPS (target 15–20) | Not tested | |
+
+
+## Wired SPI test (current target)
+
+The normal camera link is now SPI, not Wi-Fi. Follow [CAMERA_SPI_DESIGN.md](CAMERA_SPI_DESIGN.md) for the full pinout and strap-resistor notes.
+
+| Signal | Main ESP32 | AI-Thinker ESP32-CAM |
+|---|---:|---:|
+| SCLK | GPIO13 | GPIO14 |
+| MOSI | GPIO21 | GPIO13 |
+| MISO | GPIO34 | GPIO12 |
+| CS | GPIO15 | GPIO15 |
+| READY | GPIO35 | GPIO2 |
+| GND | GND | GND |
+
+Before connecting:
+- Verify both boards use 3.3 V logic.
+- Fit the recommended 10 kΩ strap resistors on camera GPIO12, GPIO2, GPIO15 and preserve main GPIO15's high boot level.
+- Use a common ground. Do not connect the two 5 V rails together.
+- Keep the SPI cable short for the initial 8–10 MHz test.
+
+Current camera firmware SPI slave commands are PING, CAPTURE_NEXT, READ_CHUNK, and RELEASE_FRAME. The main-board SPI master driver is not implemented yet, so this section is a wiring/protocol readiness checklist, not an instruction that the end-to-end camera preview is already usable.
+
+| SPI test | Result | Notes |
+|---|---|---|
+| Both boards boot with cable attached | Not tested | |
+| Main master receives camera PING/HELLO | Pending master driver | |
+| Capture metadata over SPI | Pending master driver | |
+| JPEG chunk CRC and reassembly | Pending master driver | |
+| Frame release and next-frame cycle | Pending master driver | |
+| Sustained live preview | Pending master + UI | |
+| Measured FPS (target 15–20) | Not tested | |
