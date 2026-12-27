@@ -1,4 +1,4 @@
-# ESP32-CAM companion integration
+# ESP32-CAM companion integration\n\nThe camera and storage architecture is maintained in [CAMERA_STREAM_DESIGN.md](CAMERA_STREAM_DESIGN.md). The system uses one microSD card on the main TFT/ESP32 board only. The ESP32-CAM sends transient live MJPEG frames over Wi-Fi; user-requested photos and recordings are stored by the main ESP32.\n\nThe camera firmware exposes `GET /stream.mjpg` for continuous live preview and `GET /capture` for a still JPEG. The main-board MJPEG receiver, JPEG decoder/display integration, photo writer, and MJPEG-AVI recorder remain implementation work.\n
 
 ## Topology
 
