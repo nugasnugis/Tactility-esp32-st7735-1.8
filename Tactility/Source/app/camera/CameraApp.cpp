@@ -521,8 +521,9 @@ int32_t appMain(int argc, char* argv[]) {
                     ++ctx.fpsSampleFrames;
                     const int64_t nowUs = esp_timer_get_time();
                     if (ctx.fpsSampleStartedUs == 0) ctx.fpsSampleStartedUs = nowUs;
-                    if (nowUs - ctx.fpsSampleStartedUs >= 1000000) {
-                        ctx.displayedFps = ctx.fpsSampleFrames;
+                    const int64_t sampleElapsedUs = nowUs - ctx.fpsSampleStartedUs;
+                    if (sampleElapsedUs >= 1000000) {
+                        ctx.displayedFps = static_cast<uint32_t>((static_cast<uint64_t>(ctx.fpsSampleFrames) * 1000000ULL) / static_cast<uint64_t>(sampleElapsedUs));
                         ctx.fpsSampleFrames = 0;
                         ctx.fpsSampleStartedUs = nowUs;
                     }
