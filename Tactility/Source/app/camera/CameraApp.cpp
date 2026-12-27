@@ -31,6 +31,242 @@ constexpr int CAMERA_WIDTH = 160;
 constexpr int CAMERA_HEIGHT = 120;
 constexpr size_t JPEG_CAPACITY = 48 * 1024;
 
+
+class MjpegAviWriter {
+    FILE* file_ = nullptr;
+    FILE* index_ = nullptr;
+    char indexPath_[96]{};
+    long riffSizePosition_ = 0;
+    long hdrlSizePosition_ = 0;
+    long strlSizePosition_ = 0;
+    long moviSizePosition_ = 0;
+    long moviDataStart_ = 0;
+    long avihMicrosecondsPosition_ = 0;
+    long avihMaxBytesPosition_ = 0;
+    long avihFramesPosition_ = 0;
+    long avihBufferPosition_ = 0;
+    long strhScalePosition_ = 0;
+    long strhRatePosition_ = 0;
+    long strhFramesPosition_ = 0;
+    long strhBufferPosition_ = 0;
+    uint32_t frameCount_ = 0;
+    uint32_t maxFrameSize_ = 0;
+    int64_t startedAtUs_ = 0;
+
+    static bool writeFourCC(FILE* file, const char* value) {
+        return fwrite(value, 1, 4, file) == 4;
+    }
+    static bool write16(FILE* file, uint16_t value) {
+        const uint8_t bytes[2] = {static_cast<uint8_t>(value), static_cast<uint8_t>(value >> 8)};
+        return fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
+    }
+    static bool write32(FILE* file, uint32_t value) {
+        const uint8_t bytes[4] = {
+            static_cast<uint8_t>(value), static_cast<uint8_t>(value >> 8),
+            static_cast<uint8_t>(value >> 16), static_cast<uint8_t>(value >> 24)
+        };
+        return fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
+    }
+    static bool patch32(FILE* file, long position, uint32_t value) {
+        const long current = ftell(file);
+        if (current < 0 || fseek(file, position, SEEK_SET) != 0 || !write32(file, value)) {
+            return false;
+        }
+        return fseek(file, current, SEEK_SET) == 0;
+    }
+    bool closeAndRemoveIndex() {
+        if (index_ != nullptr) {
+            fclose(index_);
+            index_ = nullptr;
+        }
+        if (indexPath_[0] != '\0') {
+            remove(indexPath_);
+            indexPath_[0] = '\0';
+        }
+        return true;
+    }
+
+public:
+    bool isRecording() const { return file_ != nullptr; }
+
+    bool start(uint32_t sequence) {
+        if (isRecording()) return false;
+        if (mkdir("/sdcard/DCIM", 0775) != 0 && errno != EEXIST) return false;
+        if (mkdir("/sdcard/DCIM/NNOS", 0775) != 0 && errno != EEXIST) return false;
+
+        char videoPath[96]{};
+        bool foundPath = false;
+        for (unsigned attempt = 0; attempt < 1000; ++attempt) {
+            const uint32_t number = sequence + attempt;
+            snprintf(videoPath, sizeof(videoPath), "/sdcard/DCIM/NNOS/NNOS_VIDEO_%06lu.avi",
+                     static_cast<unsigned long>(number));
+            struct stat info{};
+            if (stat(videoPath, &info) != 0) {
+                foundPath = true;
+                break;
+            }
+        }
+        if (!foundPath) return false;
+
+        snprintf(indexPath_, sizeof(indexPath_), "/sdcard/DCIM/NNOS/.nnos-video-index.tmp");
+        file_ = fopen(videoPath, "wb+");
+        index_ = fopen(indexPath_, "wb+");
+        if (file_ == nullptr || index_ == nullptr) {
+            if (file_ != nullptr) fclose(file_);
+            file_ = nullptr;
+            closeAndRemoveIndex();
+            remove(videoPath);
+            return false;
+        }
+
+        bool ok = writeFourCC(file_, "RIFF");
+        riffSizePosition_ = ftell(file_);
+        ok = ok && write32(file_, 0) && writeFourCC(file_, "AVI ");
+
+        ok = ok && writeFourCC(file_, "LIST");
+        hdrlSizePosition_ = ftell(file_);
+        ok = ok && write32(file_, 0) && writeFourCC(file_, "hdrl");
+
+        ok = ok && writeFourCC(file_, "avih") && write32(file_, 56);
+        avihMicrosecondsPosition_ = ftell(file_);
+        ok = ok && write32(file_, 50000);
+        avihMaxBytesPosition_ = ftell(file_);
+        ok = ok && write32(file_, 0);
+        ok = ok && write32(file_, 0) && write32(file_, 0x10);
+        avihFramesPosition_ = ftell(file_);
+        ok = ok && write32(file_, 0);
+        ok = ok && write32(file_, 0) && write32(file_, 1);
+        avihBufferPosition_ = ftell(file_);
+        ok = ok && write32(file_, 0);
+        ok = ok && write32(file_, CAMERA_WIDTH) && write32(file_, CAMERA_HEIGHT);
+        for (int i = 0; i < 4; ++i) ok = ok && write32(file_, 0);
+
+        ok = ok && writeFourCC(file_, "LIST");
+        strlSizePosition_ = ftell(file_);
+        ok = ok && write32(file_, 0) && writeFourCC(file_, "strl");
+
+        ok = ok && writeFourCC(file_, "strh") && write32(file_, 56);
+        ok = ok && writeFourCC(file_, "vids") && writeFourCC(file_, "MJPG");
+        ok = ok && write32(file_, 0) && write16(file_, 0) && write16(file_, 0);
+        ok = ok && write32(file_, 0);
+        strhScalePosition_ = ftell(file_);
+        ok = ok && write32(file_, 1000);
+        strhRatePosition_ = ftell(file_);
+        ok = ok && write32(file_, 20000);
+        ok = ok && write32(file_, 0);
+        strhFramesPosition_ = ftell(file_);
+        ok = ok && write32(file_, 0);
+        strhBufferPosition_ = ftell(file_);
+        ok = ok && write32(file_, 0);
+        ok = ok && write32(file_, 0xFFFFFFFF) && write32(file_, 0);
+        ok = ok && write16(file_, 0) && write16(file_, 0);
+        ok = ok && write16(file_, CAMERA_WIDTH) && write16(file_, CAMERA_HEIGHT);
+
+        ok = ok && writeFourCC(file_, "strf") && write32(file_, 40);
+        ok = ok && write32(file_, 40) && write32(file_, CAMERA_WIDTH) && write32(file_, CAMERA_HEIGHT);
+        ok = ok && write16(file_, 1) && write16(file_, 24);
+        ok = ok && writeFourCC(file_, "MJPG") && write32(file_, 0);
+        ok = ok && write32(file_, 0) && write32(file_, 0) && write32(file_, 0) && write32(file_, 0);
+
+        const long strlEnd = ftell(file_);
+        ok = ok && strlEnd >= 0 && patch32(file_, strlSizePosition_, static_cast<uint32_t>(strlEnd - (strlSizePosition_ + 4)));
+        const long hdrlEnd = ftell(file_);
+        ok = ok && hdrlEnd >= 0 && patch32(file_, hdrlSizePosition_, static_cast<uint32_t>(hdrlEnd - (hdrlSizePosition_ + 4)));
+
+        ok = ok && writeFourCC(file_, "LIST");
+        moviSizePosition_ = ftell(file_);
+        ok = ok && write32(file_, 0) && writeFourCC(file_, "movi");
+        moviDataStart_ = ftell(file_);
+        if (!ok || moviDataStart_ < 0) {
+            finish();
+            return false;
+        }
+
+        frameCount_ = 0;
+        maxFrameSize_ = 0;
+        startedAtUs_ = esp_timer_get_time();
+        return true;
+    }
+
+    bool append(const uint8_t* jpeg, size_t size) {
+        if (!isRecording() || index_ == nullptr || jpeg == nullptr || size == 0 ||
+            size > UINT32_MAX) return false;
+        const long position = ftell(file_);
+        if (position < 0) return false;
+        const uint32_t offset = static_cast<uint32_t>(position - moviDataStart_);
+        const uint32_t frameSize = static_cast<uint32_t>(size);
+
+        if (!writeFourCC(file_, "00dc") || !write32(file_, frameSize) ||
+            fwrite(jpeg, 1, size, file_) != size) return false;
+        if ((size & 1u) != 0 && fputc(0, file_) == EOF) return false;
+
+        if (!writeFourCC(index_, "00dc") || !write32(index_, 0x10) ||
+            !write32(index_, offset) || !write32(index_, frameSize)) return false;
+
+        ++frameCount_;
+        if (frameSize > maxFrameSize_) maxFrameSize_ = frameSize;
+        return true;
+    }
+
+    bool finish() {
+        if (!isRecording()) {
+            closeAndRemoveIndex();
+            return true;
+        }
+
+        bool ok = true;
+        const long moviEnd = ftell(file_);
+        if (moviEnd < 0 || moviSizePosition_ <= 0) {
+            ok = false;
+        } else {
+            ok = patch32(file_, moviSizePosition_,
+                         static_cast<uint32_t>(moviEnd - (moviSizePosition_ + 4))) && ok;
+        }
+
+        if (ok && index_ != nullptr && frameCount_ > 0) {
+            ok = writeFourCC(file_, "idx1") && write32(file_, frameCount_ * 16u) && ok;
+            rewind(index_);
+            uint8_t copyBuffer[512];
+            size_t count = 0;
+            while (ok && (count = fread(copyBuffer, 1, sizeof(copyBuffer), index_)) > 0) {
+                ok = fwrite(copyBuffer, 1, count, file_) == count;
+            }
+            if (ferror(index_)) ok = false;
+        }
+
+        const long fileEnd = ftell(file_);
+        if (fileEnd < 0) ok = false;
+        if (ok) {
+            const int64_t elapsed = esp_timer_get_time() - startedAtUs_;
+            const uint32_t frameInterval = (frameCount_ > 0 && elapsed > 0)
+                ? static_cast<uint32_t>(elapsed / frameCount_) : 50000u;
+            uint64_t rate64 = (elapsed > 0 && frameCount_ > 0)
+                ? (static_cast<uint64_t>(frameCount_) * 1000000000ULL) / static_cast<uint64_t>(elapsed)
+                : 20000ULL;
+            if (rate64 == 0) rate64 = 1;
+            if (rate64 > UINT32_MAX) rate64 = UINT32_MAX;
+            const uint32_t rate = static_cast<uint32_t>(rate64);
+            const uint64_t maxBytes64 = (static_cast<uint64_t>(maxFrameSize_) * rate) / 1000ULL;
+            const uint32_t maxBytes = maxBytes64 > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(maxBytes64);
+            ok = patch32(file_, avihMicrosecondsPosition_, frameInterval) && ok;
+            ok = patch32(file_, avihMaxBytesPosition_, maxBytes) && ok;
+            ok = patch32(file_, avihFramesPosition_, frameCount_) && ok;
+            ok = patch32(file_, avihBufferPosition_, maxFrameSize_) && ok;
+            ok = patch32(file_, strhScalePosition_, 1000) && ok;
+            ok = patch32(file_, strhRatePosition_, rate) && ok;
+            ok = patch32(file_, strhFramesPosition_, frameCount_) && ok;
+            ok = patch32(file_, strhBufferPosition_, maxFrameSize_) && ok;
+            ok = patch32(file_, riffSizePosition_, static_cast<uint32_t>(fileEnd - 8)) && ok;
+        }
+
+        if (fflush(file_) != 0) ok = false;
+        if (fclose(file_) != 0) ok = false;
+        file_ = nullptr;
+        closeAndRemoveIndex();
+        return ok && frameCount_ > 0;
+    }
+};
+
 struct Context {
     AppInstanceId appInstanceId = 0;
     lv_obj_t* status = nullptr;
@@ -39,7 +275,10 @@ struct Context {
     PixelBuffer* pixels = nullptr;
     bool drawBufferReady = false;
     std::atomic<bool> captureRequested{false};
+    std::atomic<bool> recordToggleRequested{false};
+    MjpegAviWriter recorder;
     uint32_t photoIndex = 1;
+    uint32_t videoIndex = 1;
     uint32_t frameCount = 0;
     uint32_t fpsSampleFrames = 0;
     uint32_t displayedFps = 0;
@@ -117,6 +356,11 @@ void onCapture(lv_event_t* event) {
     ctx->captureRequested = true;
 }
 
+void onRecord(lv_event_t* event) {
+    auto* ctx = static_cast<Context*>(lv_event_get_user_data(event));
+    ctx->recordToggleRequested = true;
+}
+
 void onBack(lv_event_t* event) {
     auto* ctx = static_cast<Context*>(lv_event_get_user_data(event));
     app_event_emit_close(ctx->appInstanceId);
@@ -156,6 +400,11 @@ void createWidgets(lv_obj_t* root, Context& ctx) {
     lv_obj_set_size(capture, 52, 20);
     lv_obj_add_event_cb(capture, onCapture, LV_EVENT_SHORT_CLICKED, &ctx);
     lv_label_set_text(lv_label_create(capture), "Shot");
+
+    auto* record = lv_button_create(buttons);
+    lv_obj_set_size(record, 52, 20);
+    lv_obj_add_event_cb(record, onRecord, LV_EVENT_SHORT_CLICKED, &ctx);
+    lv_label_set_text(lv_label_create(record), "Rec");
 
     auto* back = lv_button_create(buttons);
     lv_obj_set_size(back, 52, 20);
@@ -227,6 +476,19 @@ int32_t appMain(int argc, char* argv[]) {
         const error_t captureResult =
             nnos_camera_spi_capture_jpeg(jpeg, JPEG_CAPACITY, &jpegSize, &width, &height);
 
+        if (ctx.recordToggleRequested.exchange(false)) {
+            if (ctx.recorder.isRecording()) {
+                ctx.recorder.finish();
+            } else {
+                ctx.recorder.start(ctx.videoIndex++);
+            }
+        }
+        if (captureResult == ERROR_NONE && ctx.recorder.isRecording()) {
+            if (!ctx.recorder.append(jpeg, jpegSize)) {
+                ctx.recorder.finish();
+            }
+        }
+
         bool saved = false;
         char savedPath[96]{};
         const bool saveRequested = ctx.captureRequested.exchange(false);
@@ -249,9 +511,15 @@ int32_t appMain(int argc, char* argv[]) {
                         ctx.fpsSampleFrames = 0;
                         ctx.fpsSampleStartedUs = nowUs;
                     }
-                    lv_label_set_text_fmt(ctx.status, "Live %lu FPS | %lu frames",
-                                          static_cast<unsigned long>(ctx.displayedFps),
-                                          static_cast<unsigned long>(ctx.frameCount));
+                    if (ctx.recorder.isRecording()) {
+                        lv_label_set_text_fmt(ctx.status, "REC %lu | %lu FPS",
+                                              static_cast<unsigned long>(ctx.frameCount),
+                                              static_cast<unsigned long>(ctx.displayedFps));
+                    } else {
+                        lv_label_set_text_fmt(ctx.status, "Live %lu FPS | %lu frames",
+                                              static_cast<unsigned long>(ctx.displayedFps),
+                                              static_cast<unsigned long>(ctx.frameCount));
+                    }
                 } else {
                     lv_label_set_text(ctx.status, "JPEG decode failed");
                 }
@@ -275,11 +543,13 @@ int32_t appMain(int argc, char* argv[]) {
         }
 
         if (captureResult != ERROR_NONE) {
+            if (ctx.recorder.isRecording()) ctx.recorder.finish();
             cameraConnected = false;
             vTaskDelay(pdMS_TO_TICKS(100));
         }
     }
 
+    if (ctx.recorder.isRecording()) ctx.recorder.finish();
     window_manager_close(window);
     check(app_event_unsubscribe(&subscription) == ERROR_NONE);
     task_event_group_destruct(&eventGroup);
@@ -297,7 +567,7 @@ extern const ::AppManifest manifest = {
     .category = APP_CATEGORY_USER,
     .location = { APP_LOCATION_MEMORY, reinterpret_cast<void*>(appMain) },
     .flags = 0,
-    .stack = { .depth = 12288, .desired_memory_capability = 0 },
+    .stack = { .depth = 6144, .desired_memory_capability = 0 },
 };
 
 } // namespace tt::app::camera
