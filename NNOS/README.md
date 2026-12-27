@@ -30,7 +30,7 @@ The pin mapping is maintained in [the device definition](../Devices/custom-st773
 | App Updater (microSD packages) | Architecture defined; runtime installer not yet implemented |
 | ESP32-CAM companion firmware | SPI slave transport added; latest build validation pending; physical hardware validation not yet done |
 | Camera live preview | SPI slave + main SPI3 master + built-in Camera viewer/JPEG block decode implemented; physical wiring and 15–20 FPS benchmark pending |
-| Single-card camera storage | Still-photo capture saves to `/sdcard/DCIM/NNOS`; video writer pending |
+| Single-card camera storage | Still photos and MJPEG-AVI recordings save to `/sdcard/DCIM/NNOS`; writer performance pending hardware tests |
 | System Updater (SD + Wi-Fi staging) | Separate design defined; download/staging implementation pending |
 | Firmware Installer / recovery | Not implemented; protected recovery path required before writing firmware |
 | OTA A/B rollback | Does not fit the current 4 MB partition layout with the current firmware image |
