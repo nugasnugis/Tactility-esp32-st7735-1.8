@@ -1,17 +1,18 @@
 # NNOS ESP32-CAM companion — AI-Thinker
 
-This is firmware for a separate AI-Thinker ESP32-CAM board with an OV2640 sensor. It is not flashed to the main ESP32 that drives the ST7735 display.
+This firmware runs on a separate AI-Thinker ESP32-CAM with OV2640. It is not flashed to the main ESP32/ST7735 board.
 
-## First milestone
+## Current implementation
 
 - AI-Thinker OV2640 pin mapping.
-- Wi-Fi station mode with credentials stored in NVS using Preferences.
-- First-boot/fallback setup access point with a per-device password.
-- GET /api/status returns JSON health information.
-- GET /capture returns one JPEG still.
-- GET /stream.mjpg returns a continuous multipart MJPEG live stream (not a recording).
-- QQVGA (160×120) JPEG stream profile, tuned for low latency and the 160-pixel ST7735 width.
-- No Wi-Fi password or other secret is committed to the repository.
+- QQVGA (160×120) JPEG capture profile for the 160-pixel ST7735 width.
+- Wired SPI slave transport with READY handshake.
+- Fixed 1 KiB full-duplex DMA transactions.
+- PING, CAPTURE_NEXT, READ_CHUNK, and RELEASE_FRAME commands.
+- Packet sequence/frame IDs and CRC32 validation.
+- No camera-side microSD and no camera Wi-Fi data path. The main ESP32 owns the only microSD card and handles App Center/network access separately.
+
+The camera's SPI protocol is shared in `NNOS/camera-spi-protocol.h`; see [the wiring and protocol design](../CAMERA_SPI_DESIGN.md).
 
 ## Build and upload
 
@@ -21,42 +22,34 @@ Install PlatformIO Core, then run from this directory:
     pio run -t upload
     pio device monitor
 
-The environment is ai_thinker_esp32cam.
+The environment is `ai_thinker_esp32cam`.
 
-## First-time Wi-Fi setup
+## First-time flashing
 
 1. Connect the AI-Thinker board to a USB-to-TTL adapter or ESP32-CAM-MB programmer.
 2. For serial flashing, connect GPIO0 to GND while uploading, then disconnect GPIO0 and reset to run.
 3. Open the serial monitor at 115200 baud.
-4. If no Wi-Fi credentials are saved, the board starts an access point named NNOS-CAM-XXXX.
-5. The generated AP password and setup URL are printed to serial.
-6. Connect to that AP and open the printed URL. Submit the Wi-Fi SSID/password.
-7. Credentials are stored in NVS and the board restarts. Find its LAN IP from serial output or your router.
+4. Confirm the serial output reports OV2640 initialization and wired SPI transport startup.
+5. Power the camera and main board, connect common GND, and wire SPI according to [CAMERA_SPI_DESIGN.md](../CAMERA_SPI_DESIGN.md).
 
-If the configured network cannot be reached, the board falls back to the setup AP.
+## SPI pins on the camera
 
-## HTTP API
+| Signal | ESP32-CAM GPIO |
+|---|---:|
+| SCLK | 14 |
+| MOSI (input) | 13 |
+| MISO (output) | 12 |
+| CS (active low) | 15 |
+| READY (output) | 2 |
 
-- GET /api/status — device identity, camera readiness, Wi-Fi state, IP, RSSI, and successful capture count.
-- GET /capture — one JPEG image with content type image/jpeg.
-- GET /stream.mjpg — continuous multipart MJPEG stream; disconnect the HTTP client to stop.
-- GET /setup — Wi-Fi setup form.
+GPIO12, GPIO15, and GPIO2 are boot-strapping pins. Follow the external pull-down/pull-up resistor requirements in the wiring design before attaching the cable. Use 3.3 V logic only and a short cable for initial testing.
 
-Test from a PC on the same network:
+## Main-board behavior
 
-    curl http://CAMERA_IP/api/status
-    curl http://CAMERA_IP/capture --output nnos-capture.jpg
-    curl http://CAMERA_IP/stream.mjpg --max-time 5 --output nnos-preview.mjpeg
+The main ESP32 sends a PING, requests a fresh JPEG frame, reads it in bounded chunks, validates packet CRCs, then releases the camera framebuffer. The built-in Camera app decodes the 160×120 JPEG in blocks, displays it on ST7735, and saves requested still photos to the main board's `/sdcard/DCIM/NNOS`.
 
-The camera now exposes both a one-shot still endpoint and a continuous MJPEG endpoint. The main ESP32 is intended to consume the MJPEG stream for live preview and store user-requested photos/recordings on its own microSD card. The camera board does not use a microSD card. The NNOS receiver, JPEG display path, recorder, and physical 15–20 FPS benchmark are still pending.
+Video recording is not implemented yet. The 15–20 FPS target is not hardware-validated.
 
-## Hardware notes
+## Power
 
-- Board: AI-Thinker ESP32-CAM with OV2640.
-- GPIO4 is the onboard flash LED; this firmware keeps it off.
-- Use a stable 5 V supply. Camera and Wi-Fi current peaks can cause brownouts with weak USB-TTL 3.3 V supplies.
-- Do not connect the main board's SPI display/SD wiring to the camera module; the camera board is a separate Wi-Fi companion.
-
-## Security
-
-The setup AP password is generated from the chip MAC and printed locally to serial. Keep the camera on a trusted LAN. Do not port-forward its HTTP endpoints to the public internet. Add a pairing token and TLS before exposing images or controls beyond the trusted LAN.
+Use a stable 5 V supply for the AI-Thinker board. Do not connect the two boards' 5 V rails together. Connect GND between boards. Never apply 5 V to an ESP32 GPIO.
