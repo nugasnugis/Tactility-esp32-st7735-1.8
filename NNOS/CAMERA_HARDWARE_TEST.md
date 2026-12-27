@@ -82,6 +82,6 @@ Do not mark an item passed until it has been tested on the actual hardware.
 | Measured FPS (target 15–20) | Not tested | |
 | Five-minute preview soak test | Not tested | |
 
-## Not yet implemented
+## Recording note
 
-Video recording / MJPEG-AVI writing remains pending. The Camera app currently provides live preview and still-photo capture only. Do not assume a recording file is created.
+The Camera app now has an initial MJPEG-in-AVI recorder that writes synchronously to the main microSD card. Test playback, frame timing, file finalization, and performance during live preview. The 15–20 FPS target has not been verified, and recording may reduce frame rate.
