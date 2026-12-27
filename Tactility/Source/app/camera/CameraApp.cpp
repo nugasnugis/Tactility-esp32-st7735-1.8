@@ -584,7 +584,9 @@ int32_t appMain(int argc, char* argv[]) {
     window_manager_close(window);
     check(app_event_unsubscribe(&subscription) == ERROR_NONE);
     task_event_group_destruct(&eventGroup);
+    lvgl_lock();
     lv_image_cache_drop(&ctx.drawBuffer);
+    lvgl_unlock();
     pixel_buffer_free(ctx.pixels);
     free(jpeg);
     return 0;
