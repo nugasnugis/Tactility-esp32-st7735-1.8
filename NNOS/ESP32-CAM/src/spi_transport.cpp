@@ -166,14 +166,19 @@ void spiTransportTask(void*) {
   for (;;) {
     memset(rxBuffer, 0, sizeof(rxBuffer));
 
-    // READY high means the response for the next master transaction is staged.
-    gpio_set_level(CAMERA_SPI_READY, 1);
-
     spi_slave_transaction_t transaction{};
     transaction.length = NNOS_CAM_SPI_TRANSFER_SIZE * 8u;
     transaction.tx_buffer = txBuffer;
     transaction.rx_buffer = rxBuffer;
-    const esp_err_t result = spi_slave_transmit(CAMERA_SPI_HOST, &transaction, portMAX_DELAY);
+
+    // Queue the DMA transaction before asserting READY, so the master can never
+    // clock the bus before the slave peripheral is armed.
+    esp_err_t result = spi_slave_queue_trans(CAMERA_SPI_HOST, &transaction, portMAX_DELAY);
+    if (result == ESP_OK) {
+      gpio_set_level(CAMERA_SPI_READY, 1);
+      spi_slave_transaction_t* completed = nullptr;
+      result = spi_slave_get_trans_result(CAMERA_SPI_HOST, &completed, portMAX_DELAY);
+    }
     gpio_set_level(CAMERA_SPI_READY, 0);
 
     if (result == ESP_OK) {
