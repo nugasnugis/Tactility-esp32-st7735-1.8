@@ -48,7 +48,7 @@ GPIO12, GPIO15, and GPIO2 are boot-strapping pins. Follow the external pull-down
 
 The main ESP32 sends a PING, requests a fresh JPEG frame, reads it in bounded chunks, validates packet CRCs, then releases the camera framebuffer. The built-in Camera app decodes the 160×120 JPEG in blocks, displays it on ST7735, and saves requested still photos to the main board's `/sdcard/DCIM/NNOS`.
 
-Video recording is not implemented yet. The 15–20 FPS target is not hardware-validated.
+Video recording is performed by the main ESP32 Camera app as MJPEG-in-AVI; the camera board only supplies JPEG frames. The 15–20 FPS target and AVI playback have not been hardware-validated.
 
 ## Power
 
