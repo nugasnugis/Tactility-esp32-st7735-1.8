@@ -4,6 +4,7 @@
 #include <Preferences.h>
 #include "esp_camera.h"
 #include "esp_system.h"
+#include "spi_transport.h"
 
 // AI-Thinker ESP32-CAM with OV2640.
 static constexpr int CAM_PWDN = 32;
@@ -275,6 +276,9 @@ void setup() {
   digitalWrite(FLASH_LED, LOW);
 
   cameraReady = startCamera();
+  if (!nnos_camera_spi_start(cameraReady)) {
+    Serial.println("NNOS SPI transport failed to start");
+  }
   connectWiFi();
 
   server.on("/", HTTP_GET, sendSetupPage);
