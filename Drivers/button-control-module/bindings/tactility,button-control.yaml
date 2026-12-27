@@ -1,27 +1,34 @@
 description: >
-  GPIO button(s) that emulate UI navigation keys, for boards with only 1 or 2 physical
-  buttons instead of a full keyboard or touchscreen. Exposes a KEYBOARD_TYPE device: each
-  button's short/long press is translated to an LVGL navigation key, decided once the
-  button is released (so a long press is only recognized after release, matching how long
-  a button was actually held).
+  GPIO buttons that emulate UI navigation keys. Supports the existing one/two-button
+  modes and an optional four-button directional navigation mode.
 
 compatible: "tactility,button-control"
 
 properties:
   pin-primary:
     type: phandles
-    required: true
-    description: >
-      Primary button GPIO pin. One-button mode (pin-secondary absent): short press = select
-      next, long press = press/enter. Two-button mode (pin-secondary present): short press =
-      press/enter, long press = close app.
+    default: GPIO_PIN_SPEC_NONE
+    description: Legacy primary button
   pin-secondary:
     type: phandles
     default: GPIO_PIN_SPEC_NONE
-    description: >
-      Optional secondary button GPIO pin. When present, enables two-button mode: short press
-      = select next, long press = select previous. When absent, the device runs in
-      one-button mode (see pin-primary).
+    description: Legacy secondary button
+  pin-up:
+    type: phandles
+    default: GPIO_PIN_SPEC_NONE
+    description: Four-button mode UP key
+  pin-down:
+    type: phandles
+    default: GPIO_PIN_SPEC_NONE
+    description: Four-button mode DOWN key
+  pin-enter:
+    type: phandles
+    default: GPIO_PIN_SPEC_NONE
+    description: Four-button mode ENTER key
+  pin-back:
+    type: phandles
+    default: GPIO_PIN_SPEC_NONE
+    description: Four-button mode BACK key
   active-low:
     type: boolean
     default: true
@@ -29,8 +36,8 @@ properties:
   debounce-ms:
     type: int
     default: 20
-    description: Minimum time between recognized level changes, for software debouncing
+    description: Software debounce interval
   long-press-ms:
     type: int
     default: 500
-    description: Minimum hold duration (from press to release) recognized as a long press
+    description: Minimum hold duration for legacy one/two-button modes

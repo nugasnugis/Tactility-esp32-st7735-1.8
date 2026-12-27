@@ -15,9 +15,8 @@
 #define TAG "ButtonControl"
 #define GET_CONFIG(device) (static_cast<const ButtonControlConfig*>((device)->config))
 
-// Worst case: both buttons complete a short/long press gesture (press + release, 2 events each)
-// within the same read_key() polling interval.
-constexpr auto BUTTON_CONTROL_PENDING_CAPACITY = 4;
+// Four buttons may each queue a press/release pair before the caller drains the queue.
+constexpr auto BUTTON_CONTROL_PENDING_CAPACITY = 16;
 
 struct ButtonControlPendingEvent {
     uint32_t key;
@@ -37,10 +36,15 @@ struct ButtonControlButtonState {
 struct ButtonControlInternal {
     ButtonControlButtonState primary;
     ButtonControlButtonState secondary;
+    ButtonControlButtonState up;
+    ButtonControlButtonState down;
+    ButtonControlButtonState enter;
+    ButtonControlButtonState back;
+    bool four_button_mode;
     ButtonControlPendingEvent pending[BUTTON_CONTROL_PENDING_CAPACITY];
     uint8_t pending_head;
     uint8_t pending_count;
-};
+}
 
 static void push_pending(ButtonControlInternal* internal, uint32_t key, bool pressed) {
     if (internal->pending_count >= BUTTON_CONTROL_PENDING_CAPACITY) {
@@ -88,6 +92,22 @@ static error_t acquire_button(const GpioPinSpec& pin, uint32_t short_press_key, 
     return ERROR_NONE;
 }
 
+static void release_button(ButtonControlButtonState* state) {
+    if (state->in_use) {
+        gpio_descriptor_release(state->descriptor);
+        *state = {};
+    }
+}
+
+static void release_all_buttons(ButtonControlInternal* internal) {
+    release_button(&internal->primary);
+    release_button(&internal->secondary);
+    release_button(&internal->up);
+    release_button(&internal->down);
+    release_button(&internal->enter);
+    release_button(&internal->back);
+}
+
 static error_t start(Device* device) {
     const auto* config = GET_CONFIG(device);
 
@@ -97,24 +117,57 @@ static error_t start(Device* device) {
     }
     *internal = {};
 
-    bool two_button_mode = config->pin_secondary.gpio_controller != nullptr;
+    const bool has_up = config->pin_up.gpio_controller != nullptr;
+    const bool has_down = config->pin_down.gpio_controller != nullptr;
+    const bool has_enter = config->pin_enter.gpio_controller != nullptr;
+    const bool has_back = config->pin_back.gpio_controller != nullptr;
+    const bool any_four_button_pin = has_up || has_down || has_enter || has_back;
 
-    error_t error = acquire_button(
-        config->pin_primary,
-        two_button_mode ? (uint32_t)CODEPOINT_ENTER : (uint32_t)CODEPOINT_FOCUS_NEXT,
-        two_button_mode ? (uint32_t)CODEPOINT_ESCAPE : (uint32_t)CODEPOINT_ENTER,
-        &internal->primary
-    );
-    if (error != ERROR_NONE) {
-        free(internal);
-        return error;
+    error_t error = ERROR_NONE;
+    if (any_four_button_pin) {
+        if (!(has_up && has_down && has_enter && has_back)) {
+            LOG_E(TAG, "Four-button mode requires UP, DOWN, ENTER and BACK pins");
+            free(internal);
+            return ERROR_RESOURCE;
+        }
+
+        internal->four_button_mode = true;
+        error = acquire_button(config->pin_up, CODEPOINT_ARROW_UP, CODEPOINT_ARROW_UP, &internal->up);
+        if (error == ERROR_NONE) {
+            error = acquire_button(config->pin_down, CODEPOINT_ARROW_DOWN, CODEPOINT_ARROW_DOWN, &internal->down);
+        }
+        if (error == ERROR_NONE) {
+            error = acquire_button(config->pin_enter, CODEPOINT_ENTER, CODEPOINT_ENTER, &internal->enter);
+        }
+        if (error == ERROR_NONE) {
+            error = acquire_button(config->pin_back, CODEPOINT_ESCAPE, CODEPOINT_ESCAPE, &internal->back);
+        }
+    } else {
+        if (config->pin_primary.gpio_controller == nullptr) {
+            LOG_E(TAG, "No button pins configured");
+            free(internal);
+            return ERROR_RESOURCE;
+        }
+
+        const bool two_button_mode = config->pin_secondary.gpio_controller != nullptr;
+        error = acquire_button(
+            config->pin_primary,
+            two_button_mode ? CODEPOINT_ENTER : CODEPOINT_FOCUS_NEXT,
+            two_button_mode ? CODEPOINT_ESCAPE : CODEPOINT_ENTER,
+            &internal->primary
+        );
+        if (error == ERROR_NONE) {
+            error = acquire_button(
+                config->pin_secondary,
+                CODEPOINT_FOCUS_NEXT,
+                CODEPOINT_FOCUS_PREVIOUS,
+                &internal->secondary
+            );
+        }
     }
 
-    error = acquire_button(config->pin_secondary, CODEPOINT_FOCUS_NEXT, CODEPOINT_FOCUS_PREVIOUS, &internal->secondary);
     if (error != ERROR_NONE) {
-        if (internal->primary.in_use) {
-            gpio_descriptor_release(internal->primary.descriptor);
-        }
+        release_all_buttons(internal);
         free(internal);
         return error;
     }
@@ -125,15 +178,11 @@ static error_t start(Device* device) {
 
 static error_t stop(Device* device) {
     auto* internal = static_cast<ButtonControlInternal*>(device_get_driver_data(device));
-
-    if (internal->primary.in_use) {
-        gpio_descriptor_release(internal->primary.descriptor);
+    if (internal != nullptr) {
+        release_all_buttons(internal);
+        free(internal);
+        device_set_driver_data(device, nullptr);
     }
-    if (internal->secondary.in_use) {
-        gpio_descriptor_release(internal->secondary.descriptor);
-    }
-
-    free(internal);
     return ERROR_NONE;
 }
 
@@ -183,8 +232,15 @@ static error_t button_control_read_key(Device* device, KeyboardKeyData* data) {
     const auto* config = GET_CONFIG(device);
     auto* internal = static_cast<ButtonControlInternal*>(device_get_driver_data(device));
 
-    poll_button(config, internal, &internal->primary);
-    poll_button(config, internal, &internal->secondary);
+    if (internal->four_button_mode) {
+        poll_button(config, internal, &internal->up);
+        poll_button(config, internal, &internal->down);
+        poll_button(config, internal, &internal->enter);
+        poll_button(config, internal, &internal->back);
+    } else {
+        poll_button(config, internal, &internal->primary);
+        poll_button(config, internal, &internal->secondary);
+    }
 
     ButtonControlPendingEvent event;
     if (pop_pending(internal, &event)) {
@@ -196,7 +252,6 @@ static error_t button_control_read_key(Device* device, KeyboardKeyData* data) {
         data->pressed = false;
         data->continue_reading = false;
     }
-
     return ERROR_NONE;
 }
 

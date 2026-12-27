@@ -15,6 +15,13 @@ struct ButtonControlConfig {
     // GPIO_PIN_SPEC_NONE selects one-button mode; see the binding description for the
     // resulting short/long press key mapping in each mode.
     struct GpioPinSpec pin_secondary;
+
+    // Supplying all four pins enables direct directional navigation mode.
+    struct GpioPinSpec pin_up;
+    struct GpioPinSpec pin_down;
+    struct GpioPinSpec pin_enter;
+    struct GpioPinSpec pin_back;
+
     bool active_low;
     uint32_t debounce_ms;
     uint32_t long_press_ms;

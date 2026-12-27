@@ -1,22 +1,32 @@
 # Button Control
 
-Kernel driver for navigating apps with 1 or 2 GPIO buttons. Kernel-driver counterpart to
-`Drivers/ButtonControl`, exposing a `KEYBOARD_TYPE` device (`tactility/drivers/keyboard.h`)
-instead of an LVGL encoder indev.
-The device doesn't count as a hardware keyboard, so text fields still show the software keyboard.
+Kernel driver for navigating apps with GPIO buttons. It exposes a restricted `KEYBOARD_TYPE` device (`tactility/drivers/keyboard.h`) rather than an LVGL encoder input device. Text fields therefore keep the software keyboard available.
 
 Devicetree binding: `tactility,button-control` (see `bindings/tactility,button-control.yaml`).
 
 ## Modes
 
-- **One-button** (`pin-secondary` absent): short press = `LV_KEY_NEXT`, long press = `LV_KEY_ENTER`.
-- **Two-button** (`pin-secondary` present): primary short = `LV_KEY_ENTER`, primary long =
-  `LV_KEY_ESC`, secondary short = `LV_KEY_NEXT`, secondary long = `LV_KEY_PREV`.
+- **One button:** `pin-primary` only. Short press moves focus to the next control; long press activates it.
+- **Two buttons:** `pin-primary` short press activates, long press sends Escape; `pin-secondary` short press moves focus next, long press moves focus previous.
+- **Four buttons:** provide all of `pin-up`, `pin-down`, `pin-enter`, and `pin-back`. They send Up, Down, Enter, and Escape respectively. In this mode each button sends its key on release and `long-press-ms` is not used. Partial four-button configurations are rejected.
 
-Short vs. long press is only decided when the button is released, by comparing the hold
-duration against `long-press-ms` - not at the moment it's pressed.
+Short/long press in the legacy modes is decided on release by comparing the hold duration with `long-press-ms`.
 
-## Example
+## Four-button example
+
+```dts
+buttons {
+    compatible = "tactility,button-control";
+    pin-up = <&gpio0 32 GPIO_FLAG_PULL_UP>;
+    pin-down = <&gpio0 33 GPIO_FLAG_PULL_UP>;
+    pin-enter = <&gpio0 25 GPIO_FLAG_PULL_UP>;
+    pin-back = <&gpio0 26 GPIO_FLAG_PULL_UP>;
+    active-low;
+    debounce-ms = <20>;
+};
+```
+
+## Legacy two-button example
 
 ```dts
 buttons {

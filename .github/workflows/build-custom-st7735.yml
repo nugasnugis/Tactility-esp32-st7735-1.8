@@ -1,0 +1,54 @@
+name: Build Custom ST7735
+
+on:
+  push:
+    branches:
+      - custom-st7735
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "Devices/custom-st7735/**"
+      - "Drivers/button-control-module/**"
+      - ".github/actions/build-firmware/**"
+      - ".github/workflows/build-custom-st7735.yml"
+
+permissions: read-all
+
+jobs:
+  Version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+      source: ${{ steps.version.outputs.source }}
+      catalog: ${{ steps.version.outputs.catalog }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          TARGET_BRANCH: ${{ github.base_ref }}
+        run: python3 Buildscripts/ci-version.py "$EVENT_NAME" "$REF" "$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+
+  BuildFirmware:
+    needs: [Version]
+    runs-on: ubuntu-latest
+    env:
+      TT_RELEASE_VERSION: ${{ needs.Version.outputs.version }}
+      TT_RELEASE_SOURCE: ${{ needs.Version.outputs.source }}
+      TT_RELEASE_CATALOG: ${{ needs.Version.outputs.catalog }}
+      TT_RELEASE_CHANNEL: ${{ needs.Version.outputs.channel }}
+      TT_XTENSA_LD: ${{ vars.TT_XTENSA_LD }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build ESP32 ST7735 firmware
+        uses: ./.github/actions/build-firmware
+        with:
+          board_id: custom-st7735
+          arch: esp32
