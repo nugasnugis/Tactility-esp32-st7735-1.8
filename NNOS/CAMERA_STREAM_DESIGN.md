@@ -2,74 +2,72 @@
 
 ## Hardware topology
 
-NNOS uses exactly one microSD card: the slot on the main ESP32/ST7735 board.
+NNOS uses exactly one microSD card: the slot on the main ESP32/ST7735 board. The AI-Thinker ESP32-CAM is connected to the main board through a wired SPI link. The camera firmware does not use Wi-Fi or a local SD card.
 
 ```
-AI-Thinker ESP32-CAM + OV2640
-  camera sensor
-  SPI slave transport
-  JPEG frame capture
-          |
-          | Wired SPI + READY handshake
-          v
-Main ESP32 running NNOS
-  MJPEG receiver / JPEG decoder
-  ST7735 live preview
-  capture + recording controller
-  one microSD card in the TFT board
+OV2640 sensor
+    |
+AI-Thinker ESP32-CAM
+    | SPI slave + READY
+    | JPEG chunks
+    v
+Main classic ESP32 (SPI3 master)
+    | JPEG block decoder
+    v
+ST7735 160x128 display
+    |
+    +---- JPEG still photos --> one microSD card
+    |
+    +---- future MJPEG/AVI writer --> same microSD card
 ```
 
-The ESP32-CAM is a camera/network companion only. It does not store photos or videos locally. Every saved capture is transferred to the main ESP32 and written to its microSD card.
+Wi-Fi on the main ESP32 remains available for the App Center and online applications. It is independent of the camera transport.
 
-## Two distinct data paths
+## Live preview (not a recording)
 
-### Live preview (not a recording)
+- The Camera app repeatedly requests fresh OV2640 frames over SPI.
+- The camera captures QQVGA (160×120) JPEG and holds one frame buffer until the main board releases it.
+- The main board reads the JPEG in bounded chunks, validates packet sequence/frame IDs and CRC32, then releases the camera frame.
+- The main board decodes JPEG in blocks of at most 16×16 pixels into an RGB565 buffer and updates the ST7735.
+- Preview frames remain in RAM. They are not saved unless the user presses Shot or starts a future recording feature.
+- The 160×120 frame is centered vertically on the 160×128 display, leaving four rows above and below.
+- The Camera app measures displayed FPS. The target is 15–20 FPS, but this is not guaranteed until measured on the actual hardware.
 
-- The camera continuously captures fresh OV2640 frames when requested by the main board.
-- The ESP32-CAM sends each JPEG frame over the dedicated SPI link in bounded chunks.
-- The main ESP32 receives and decodes frames continuously, then updates the ST7735.
-- Wi-Fi is not used for the normal camera data path.
-- Preview frames are transient RAM data. They are not written to microSD unless the user explicitly starts recording.
-- Initial camera stream profile: QQVGA (160×120) JPEG, selected to fit the 160-pixel display width and reduce Wi-Fi bandwidth/latency.
-- Target: 15–20 FPS. This is a performance target to measure on hardware, not a guaranteed rate. Report actual FPS, dropped frames, decode time, and RSSI in the viewer diagnostics.
+## Photo capture
 
-The 160×120 frame can be centered vertically on the 160×128 ST7735 with four black rows above and below. A later crop/scale option can use the full display.
+1. User presses Shot in the built-in Camera app.
+2. The app saves the next successfully received JPEG frame to `/sdcard/DCIM/NNOS/NNOS_XXXXXX.jpg`.
+3. File creation and writing happen outside the LVGL lock.
+4. The UI reports success only after the file has been written and closed.
 
-### Photo capture
+The initial profile is QQVGA for preview and still capture. Higher still-image resolutions can be added after the cable path is stable.
 
-1. User presses Capture in NNOS.
-2. NNOS sends CAPTURE_NEXT over SPI and reads the frame metadata.
-3. Main ESP32 reads all JPEG chunks, validates their CRCs, and writes the JPEG to the single microSD card.
-4. UI reports success only after the file is closed and checked.
+## Video recording
 
-A higher still-image resolution can be selected for a one-shot capture after the live-preview path is stable.
+Video recording is not implemented yet. The planned first format is MJPEG-in-AVI: the main ESP32 receives JPEG frames, writes AVI headers/index data, and stores the file on the same microSD card.
 
-### Video recording
+The recorder must use bounded buffering and a separate SD-writer task so a slow card write does not block preview refresh. It must report dropped frames and finalize the AVI index cleanly when stopped. Unexpected power loss may leave an incomplete file.
 
-Recording is an explicit user action and is separate from live preview. The intended first recording format is MJPEG-in-AVI: the main ESP32 receives the same live JPEG frame stream, wraps frames in an AVI container, and writes the result to the main microSD card.
+## Performance and memory constraints
 
-The recorder must use bounded buffering and a separate SD-writer task so a slow card write does not block display refresh. If buffers fill, it must count/report dropped frames rather than corrupting the file. The file must be finalized cleanly when the user stops recording; unexpected power loss may leave an unfinalized recording.
-
-No recording endpoint or AVI writer is claimed implemented yet.
-
-## Performance and bottleneck plan
-
-- Start at QQVGA 160×120. Measure 15–20 FPS before increasing resolution.
-- Keep camera JPEG frames compressed over SPI; do not send raw RGB565 over the cable.
-- Decode JPEG directly into a bounded 160×120/160×128 display buffer or use a streaming decoder callback. Avoid allocating a full VGA RGB framebuffer.
-- Use a small fixed frame-buffer pool between network receive, decode/display, and SD writer.
-- Keep the TFT and microSD on their existing shared SPI bus with separate chip-selects. Access must be serialized by the SPI driver; SD writes can temporarily delay display transfers.
-- Use a quality microSD card and sequential writes. Benchmark the actual card while preview is running.
-- Record diagnostics: received FPS, displayed FPS, dropped frames, average JPEG bytes, Wi-Fi RSSI, decode time, SD write latency, and buffer high-water mark.
-- If the target cannot be sustained, preserve a responsive preview first and lower JPEG quality or frame rate before increasing resolution.
-
-## Security
-
-Keep the camera and main board on a trusted LAN. The current HTTP endpoint has no TLS or pairing-token authentication. Do not expose it through router port forwarding. Add device pairing/authentication before using the camera on untrusted networks.
-
+- Main board has classic ESP32, 4 MB flash, and no assumed PSRAM.
+- Camera SPI starts at 8 MHz, with 1 KiB full-duplex DMA transactions.
+- Main-side JPEG staging buffer is bounded to 48 KiB; the decoder uses small blocks.
+- Keep the TFT and microSD on their existing SPI2 bus. The camera link uses SPI3 to avoid competing with display/SD transactions.
+- Measure actual camera frame time, SPI transfer time, decode time, displayed FPS, dropped frames, heap free, and SD write latency.
+- If 15–20 FPS cannot be sustained, keep UI responsive and reduce camera JPEG quality or frame rate before increasing resolution.
 
 ## Wired SPI implementation status
 
-The shared packet layout and ESP32-CAM SPI-slave transport are implemented in `NNOS/camera-spi-protocol.h` and `NNOS/ESP32-CAM/src/spi_transport.cpp`. The camera exposes PING, CAPTURE_NEXT, READ_CHUNK, and RELEASE_FRAME over 1 KiB full-duplex transactions with a READY line and payload CRC32.
+Implemented:
+- Shared protocol header: `NNOS/camera-spi-protocol.h`.
+- ESP32-CAM SPI slave, READY handshake, PING/CAPTURE_NEXT/READ_CHUNK/RELEASE_FRAME, bounded DMA buffers, and CRC32.
+- Main-board SPI3 master, READY timeout, response validation, JPEG chunk reassembly, and frame release.
+- Built-in Camera app with live preview, JPEG block decoding, displayed-FPS measurement, and still-photo saving.
 
-The main-board SPI3 master driver, Camera Viewer UI, SD capture writer, and end-to-end benchmark remain pending. See [the wiring and protocol design](CAMERA_SPI_DESIGN.md). The ESP32-CAM still retains the old HTTP routes as a temporary diagnostic/compatibility path; the normal design is wired SPI.
+Pending:
+- Physical wiring and boot-strap validation.
+- Hardware tests and 15–20 FPS benchmark.
+- Video recording / MJPEG-AVI writer.
+
+See [the wiring and protocol design](CAMERA_SPI_DESIGN.md) and [hardware test checklist](CAMERA_HARDWARE_TEST.md).
