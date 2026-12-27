@@ -80,7 +80,7 @@ The initial app set is intentionally small: Settings, File Browser, Gallery (SD 
 
 ## Built-in apps and downloadable apps
 
-The firmware already links Tactility's `app-module` and `app-hub-module` from `Tactility/CMakeLists.txt`. `Tactility/Source/InitApps.cpp` registers the built-in App Hub, Files, Image Viewer, Notes, Terminal, launcher, and system settings apps. This provides the initial built-in + downloadable-app foundation without adding a second package manager.
+The firmware already links Tactility's `app-module` and `app-hub-module` from `Tactility/CMakeLists.txt`. `Tactility/Source/InitApps.cpp` registers the built-in App Hub, Files, Image Viewer, Notes, Terminal, launcher, and system settings apps. This provides the initial built-in + downloadable-app foundation without adding a second package manager. The new NNOS Camera app is registered by `Tactility/Source/InitApps.cpp` on ESP-IDF builds and uses the `nnos-camera-module` SPI3 master API.
 
 NNOS application direction:
 
@@ -91,7 +91,7 @@ NNOS application direction:
 | Files | Existing Tactility Files app | Browse the main microSD card |
 | Gallery | Existing Tactility Image Viewer + Files | Open supported images from microSD; a dedicated gallery view can follow |
 | Settings | Existing Tactility settings apps | Display, Wi-Fi, date/time, language, and system settings |
-| Camera | New NNOS app, pending main-board SPI master | Live preview, capture, and recording controls |
+| Camera | New built-in NNOS app + wired SPI master module | Live QQVGA preview, JPEG decoding, still-photo capture to microSD; video recording remains pending |
 | System Monitor | Planned NNOS app | Heap, CPU, storage, camera transport and FPS diagnostics |
 | Browser / Search | Planned lightweight network apps | Online content; not a desktop browser |
 
