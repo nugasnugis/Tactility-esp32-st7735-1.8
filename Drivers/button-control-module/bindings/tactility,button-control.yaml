@@ -1,6 +1,6 @@
 description: >
   GPIO buttons that emulate UI navigation keys. Supports the existing one/two-button
-  modes and an optional four-button directional navigation mode.
+  modes and an optional six-button directional navigation mode.
 
 compatible: "tactility,button-control"
 
@@ -16,19 +16,27 @@ properties:
   pin-up:
     type: phandles
     default: GPIO_PIN_SPEC_NONE
-    description: Four-button mode UP key
+    description: Six-button mode UP key
   pin-down:
     type: phandles
     default: GPIO_PIN_SPEC_NONE
-    description: Four-button mode DOWN key
+    description: Six-button mode DOWN key
+  pin-left:
+    type: phandles
+    default: GPIO_PIN_SPEC_NONE
+    description: Six-button mode LEFT key
+  pin-right:
+    type: phandles
+    default: GPIO_PIN_SPEC_NONE
+    description: Six-button mode RIGHT key
   pin-enter:
     type: phandles
     default: GPIO_PIN_SPEC_NONE
-    description: Four-button mode ENTER key
+    description: Six-button mode ENTER key
   pin-back:
     type: phandles
     default: GPIO_PIN_SPEC_NONE
-    description: Four-button mode BACK key
+    description: Six-button mode BACK key
   active-low:
     type: boolean
     default: true
