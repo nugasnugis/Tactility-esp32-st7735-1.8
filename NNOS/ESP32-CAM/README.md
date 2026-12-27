@@ -8,7 +8,8 @@ This is firmware for a separate AI-Thinker ESP32-CAM board with an OV2640 sensor
 - Wi-Fi station mode with credentials stored in NVS using Preferences.
 - First-boot/fallback setup access point with a per-device password.
 - GET /api/status returns JSON health information.
-- GET /capture returns one JPEG still.\n- GET /stream.mjpg returns a continuous multipart MJPEG live stream (not a recording).
+- GET /capture returns one JPEG still.
+- GET /stream.mjpg returns a continuous multipart MJPEG live stream (not a recording).
 - QQVGA (160×120) JPEG stream profile, tuned for low latency and the 160-pixel ST7735 width.
 - No Wi-Fi password or other secret is committed to the repository.
 
@@ -37,13 +38,15 @@ If the configured network cannot be reached, the board falls back to the setup A
 ## HTTP API
 
 - GET /api/status — device identity, camera readiness, Wi-Fi state, IP, RSSI, and successful capture count.
-- GET /capture — one JPEG image with content type image/jpeg.\n- GET /stream.mjpg — continuous multipart MJPEG stream; disconnect the HTTP client to stop.
+- GET /capture — one JPEG image with content type image/jpeg.
+- GET /stream.mjpg — continuous multipart MJPEG stream; disconnect the HTTP client to stop.
 - GET /setup — Wi-Fi setup form.
 
 Test from a PC on the same network:
 
     curl http://CAMERA_IP/api/status
-    curl http://CAMERA_IP/capture --output nnos-capture.jpg\n    curl http://CAMERA_IP/stream.mjpg --max-time 5 --output nnos-preview.mjpeg
+    curl http://CAMERA_IP/capture --output nnos-capture.jpg
+    curl http://CAMERA_IP/stream.mjpg --max-time 5 --output nnos-preview.mjpeg
 
 The camera now exposes both a one-shot still endpoint and a continuous MJPEG endpoint. The main ESP32 is intended to consume the MJPEG stream for live preview and store user-requested photos/recordings on its own microSD card. The camera board does not use a microSD card. The NNOS receiver, JPEG display path, recorder, and physical 15–20 FPS benchmark are still pending.
 
