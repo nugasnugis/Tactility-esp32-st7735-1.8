@@ -10,6 +10,7 @@
 #include "driver/spi_slave.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "rom/ets_sys.h"
 
 #include <string.h>
 
@@ -187,6 +188,9 @@ void spiTransportTask(void*) {
       result = spi_slave_get_trans_result(CAMERA_SPI_HOST, &completed, portMAX_DELAY);
     }
     gpio_set_level(CAMERA_SPI_READY, 0);
+    // Keep a measurable low phase between transactions. The master observes
+    // this before accepting the next READY-high edge.
+    ets_delay_us(100);
 
     if (result == ESP_OK) {
       processRequest();
