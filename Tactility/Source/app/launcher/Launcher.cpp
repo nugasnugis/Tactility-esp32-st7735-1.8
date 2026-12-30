@@ -153,6 +153,14 @@ void onAppKey(lv_obj_t* grid, const LvglTileGridItem* item, uint32_t key, void* 
     }
 }
 
+/** The launcher is the permanent home window and must never be closed by Back. */
+void onLauncherBackKey(lv_event_t* event) {
+    auto* handled = static_cast<bool*>(lv_event_get_param(event));
+    if (handled != nullptr) {
+        *handled = true;
+    }
+}
+
 // The monochrome theme's primary color is black, also on a black background
 LvglTileGridIconColor getIconColor(const LauncherMode& mode) {
     return lvgl_theme_is_mono() ? LVGL_TILE_GRID_ICON_COLOR_DEFAULT : mode.iconColor;
@@ -187,6 +195,9 @@ void onGridDeleted(lv_event_t* event) {
 }
 
 void createWidgets(lv_obj_t* parent, Context* ctx) {
+    // Back from the home screen is a no-op. Closing the launcher leaves only system bars
+    // visible and makes the device appear to have crashed.
+    lv_obj_add_event_cb(parent, onLauncherBackKey, LV_EVENT_CANCEL, nullptr);
     lv_obj_set_flex_flow(parent, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(parent, 0, LV_STATE_DEFAULT);
 
