@@ -310,8 +310,14 @@ int main(int argc, char* argv[]) {
 #endif
 
     // The canvas holds a full frame, which needs external RAM on larger displays.
+    // On small panels the LVGL terminal canvas and its software keyboard fit in internal
+    // RAM. Larger panels still require PSRAM to avoid exhausting the ESP32's internal heap.
+    const uint32_t displayPixels =
+        static_cast<uint32_t>(display_get_resolution_x(display_device)) *
+        static_cast<uint32_t>(display_get_resolution_y(display_device));
+    constexpr uint32_t MAX_INTERNAL_RAM_TERMINAL_PIXELS = 24000;
     const bool useLvgl = module_is_started(&lvgl_module) &&
-        memory_sufficient &&
+        (memory_sufficient || displayPixels <= MAX_INTERNAL_RAM_TERMINAL_PIXELS) &&
         !hasArgument(argc, argv, "--no-lvgl");
 
     const char* scriptPath = findScriptPath(argc, argv);

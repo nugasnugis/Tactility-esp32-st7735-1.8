@@ -209,7 +209,10 @@ static void onSetupBackKey(lv_event_t* event) {
         return;
     }
     auto* ctx = static_cast<Context*>(lv_event_get_user_data(event));
-    *handled = goBack(ctx);
+    // Setup owns Back even on its first step: reaching the beginning must not close
+    // the only window and leave the display showing only the system status icons.
+    goBack(ctx);
+    *handled = true;
 }
 
 void onSkipClicked(lv_event_t* event) {
