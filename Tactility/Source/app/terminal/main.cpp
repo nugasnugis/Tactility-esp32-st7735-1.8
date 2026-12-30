@@ -18,12 +18,9 @@
 #include <tactility/device.h>
 #include <tactility/drivers/display.h>
 #include <tactility/module.h>
-#include <lvgl/devices/keyboard.h>
 #include <lvgl/fonts.h>
-#include <lvgl/icons/shared.h>
 #include <lvgl/lvgl.h>
 #include <lvgl/module.h>
-#include <lvgl/widgets/toolbar.h>
 #include <lvgl_window_manager/system_bars.h>
 #include <lvgl_window_manager/window_manager.h>
 
@@ -74,11 +71,6 @@ struct WindowContext {
     lv_obj_t* keyboardToggleIcon = nullptr;
     lv_keyboard_mode_t keyboardMode = LV_KEYBOARD_MODE_TEXT_LOWER;
 };
-
-// The toolbar's default action closes the topmost app instance, which is the shell app rather than this one.
-void onSettingsPressed(lv_event_t*) {
-    terminalsettings::start();
-}
 
 void showKeyboard(WindowContext* ctx, bool visible) {
     ctx->keyboardVisible = visible;
@@ -186,14 +178,6 @@ void createKeyboard(lv_obj_t* root, WindowContext* ctx) {
     lv_obj_add_event_cb(ctx->keyboard, onKeyPressed, LV_EVENT_VALUE_CHANGED, ctx);
 
     showKeyboard(ctx, ctx->keyboardVisible);
-}
-
-void onPreviousPage(void* userData) {
-    static_cast<WindowContext*>(userData)->renderer.requestPageScroll(true);
-}
-
-void onNextPage(void* userData) {
-    static_cast<WindowContext*>(userData)->renderer.requestPageScroll(false);
 }
 
 void onWindowDeleted(lv_event_t* event) {
