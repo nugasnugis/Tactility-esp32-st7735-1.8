@@ -49,3 +49,11 @@ properties:
     type: int
     default: 500
     description: Minimum hold duration for legacy one/two-button modes
+  repeat-delay-ms:
+    type: int
+    default: 400
+    description: Delay before a held directional key begins repeating
+  repeat-interval-ms:
+    type: int
+    default: 120
+    description: Interval between repeated directional key taps
