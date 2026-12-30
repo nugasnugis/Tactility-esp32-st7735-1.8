@@ -221,6 +221,9 @@ void createWidgets(lv_obj_t* root, WindowContext* ctx) {
     ctx->renderer.attachCanvas(canvas);
     createKeyboard(root, ctx);
     showKeyboard(ctx, ctx->keyboardVisible);
+    // The toggle is a floating control created before the canvas and keyboard;
+    // explicitly raise it so it remains clickable above both.
+    lv_obj_move_foreground(ctx->keyboardToggle);
 
     system_bars_set_main_action(nullptr, nullptr, nullptr);
     system_bars_set_page_buttons_visible(false);
