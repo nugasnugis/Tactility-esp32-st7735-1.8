@@ -27,6 +27,8 @@ struct ButtonControlConfig {
     bool active_low;
     uint32_t debounce_ms;
     uint32_t long_press_ms;
+    uint32_t repeat_delay_ms;
+    uint32_t repeat_interval_ms;
 };
 
 #ifdef __cplusplus
