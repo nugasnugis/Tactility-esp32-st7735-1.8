@@ -66,10 +66,12 @@ struct WindowContext {
     uint32_t windowBit = 0;
     QueueHandle_t keys = nullptr;
     // Kept while the window is buried, so the keyboard is shown again when it resurfaces
-    bool keyboardVisible = false;
+    bool keyboardVisible = true;
     // Valid while the window is shown
     lv_obj_t* terminalKeys = nullptr;
     lv_obj_t* keyboard = nullptr;
+    lv_obj_t* keyboardToggle = nullptr;
+    lv_obj_t* keyboardToggleIcon = nullptr;
     lv_keyboard_mode_t keyboardMode = LV_KEYBOARD_MODE_TEXT_LOWER;
 };
 
@@ -82,10 +84,18 @@ void showKeyboard(WindowContext* ctx, bool visible) {
     ctx->keyboardVisible = visible;
     lv_obj_set_hidden(ctx->terminalKeys, !visible);
     lv_obj_set_hidden(ctx->keyboard, !visible);
+    if (ctx->keyboardToggleIcon != nullptr) {
+        lv_label_set_text(ctx->keyboardToggleIcon, visible ? LV_SYMBOL_CLOSE : LV_SYMBOL_KEYBOARD);
+    }
+    if (visible && ctx->keyboard != nullptr) {
+        lv_group_focus_obj(ctx->keyboard);
+    } else if (ctx->keyboardToggle != nullptr) {
+        lv_group_focus_obj(ctx->keyboardToggle);
+    }
 }
 
-void onKeyboardToggled(void* userData) {
-    auto* ctx = static_cast<WindowContext*>(userData);
+void onKeyboardToggled(lv_event_t* event) {
+    auto* ctx = static_cast<WindowContext*>(lv_event_get_user_data(event));
     showKeyboard(ctx, !ctx->keyboardVisible);
 }
 
@@ -162,7 +172,8 @@ void onKeyPressed(lv_event_t* event) {
 /** The keys are for touch. A hardware keyboard types into the terminal directly. */
 void createKeyboard(lv_obj_t* root, WindowContext* ctx) {
     ctx->terminalKeys = lv_buttonmatrix_create(root);
-    lv_group_remove_obj(ctx->terminalKeys);
+    // Keep this row in the app's LVGL input group so the six NNOS buttons can
+    // select terminal controls before navigating the virtual keyboard.
     lv_buttonmatrix_set_map(ctx->terminalKeys, TERMINAL_KEYS_MAP);
     lv_buttonmatrix_set_button_ctrl(ctx->terminalKeys, CTRL_BUTTON, LV_BUTTONMATRIX_CTRL_CHECKABLE);
     lv_buttonmatrix_set_button_ctrl(ctx->terminalKeys, ALT_BUTTON, LV_BUTTONMATRIX_CTRL_CHECKABLE);
@@ -170,8 +181,7 @@ void createKeyboard(lv_obj_t* root, WindowContext* ctx) {
     lv_obj_add_event_cb(ctx->terminalKeys, onKeyPressed, LV_EVENT_VALUE_CHANGED, ctx);
 
     ctx->keyboard = lv_keyboard_create(root);
-    lv_group_remove_obj(ctx->keyboard);
-    lv_obj_set_size(ctx->keyboard, LV_PCT(100), LV_PCT(40));
+    lv_obj_set_size(ctx->keyboard, LV_PCT(100), LV_PCT(34));
     ctx->keyboardMode = lv_keyboard_get_mode(ctx->keyboard);
     lv_obj_add_event_cb(ctx->keyboard, onKeyPressed, LV_EVENT_VALUE_CHANGED, ctx);
 
@@ -196,8 +206,16 @@ void createWidgets(lv_obj_t* root, WindowContext* ctx) {
     lv_obj_set_style_pad_all(root, 0, LV_STATE_DEFAULT);
     lv_obj_set_style_pad_row(root, 0, LV_STATE_DEFAULT);
 
-    auto* toolbar = window_manager_toolbar_create(root, ctx->appInstanceId, tr("Terminal"));
-    lvgl_toolbar_add_image_button_action(toolbar, LV_SYMBOL_SETTINGS, onSettingsPressed, nullptr);
+    // A small floating toggle keeps the virtual keyboard accessible while the
+    // system bars are hidden for a true full-panel terminal.
+    ctx->keyboardToggle = lv_button_create(root);
+    lv_obj_set_size(ctx->keyboardToggle, 22, 18);
+    lv_obj_align(ctx->keyboardToggle, LV_ALIGN_TOP_RIGHT, -1, 1);
+    lv_obj_set_floating(ctx->keyboardToggle, true);
+    lv_obj_set_style_pad_all(ctx->keyboardToggle, 0, LV_STATE_DEFAULT);
+    ctx->keyboardToggleIcon = lv_label_create(ctx->keyboardToggle);
+    lv_obj_center(ctx->keyboardToggleIcon);
+    lv_obj_add_event_cb(ctx->keyboardToggle, onKeyboardToggled, LV_EVENT_SHORT_CLICKED, ctx);
 
     auto* canvas = lv_canvas_create(root);
     lv_obj_set_width(canvas, LV_PCT(100));
@@ -208,11 +226,10 @@ void createWidgets(lv_obj_t* root, WindowContext* ctx) {
 
     ctx->renderer.attachCanvas(canvas);
     createKeyboard(root, ctx);
-    system_bars_set_main_action(LVGL_ICON_SHARED_KEYBOARD_ALT, onKeyboardToggled, ctx);
+    showKeyboard(ctx, ctx->keyboardVisible);
 
-    // The page buttons of the system bars scroll the history, also on devices without touch
-    system_bars_set_page_button_callbacks(onPreviousPage, onNextPage, ctx);
-    system_bars_set_page_buttons_visible(true);
+    system_bars_set_main_action(nullptr, nullptr, nullptr);
+    system_bars_set_page_buttons_visible(false);
 }
 
 void WindowRenderer::prepare() {
@@ -248,28 +265,37 @@ const char* findScriptPath(int argc, char* argv[]) {
     return nullptr;
 }
 
-void runInWindow(Device* display, const char* scriptPath) {
+bool runInWindow(Device* display, const char* scriptPath) {
     WindowContext ctx;
     ctx.appInstanceId = app_scheduler_current_app_id();
     ctx.keys = xQueueCreate(KEY_QUEUE_LENGTH, sizeof(TerminalKey));
     if (ctx.keys == nullptr) {
         LOG_E(TAG, "Failed to create the key queue");
-        return;
+        return false;
     }
-    lvgl_lock();
-    ctx.keyboardVisible = lvgl_software_keyboard_is_enabled();
-    lvgl_unlock();
+
     task_event_group_construct(&ctx.eventGroup);
     EventSubscription* windowEvents = nullptr;
+    bool started = false;
     if (window_manager_open(ctx.appInstanceId, &ctx.eventGroup, &ctx.window, &windowEvents) == ERROR_NONE) {
         ctx.windowBit = event_subscription_get_bit(windowEvents);
-        // The renderer needs the size of the canvas to start
+        lvgl_lock();
+        system_bars_set_statusbar_visible(false);
+        system_bars_set_page_buttons_visible(false);
+        lvgl_unlock();
+
+        // The renderer needs the resized, full-panel canvas before it starts.
         ctx.renderer.prepare();
-        runTerminal(display, ctx.renderer, false, scriptPath, terminalsettings::start, ctx.keys);
+        started = runTerminal(display, ctx.renderer, false, scriptPath, terminalsettings::start, ctx.keys, true);
         window_manager_close(ctx.window);
+
+        lvgl_lock();
+        system_bars_set_statusbar_visible(true);
+        lvgl_unlock();
     }
     task_event_group_destruct(&ctx.eventGroup);
     vQueueDelete(ctx.keys);
+    return started;
 }
 
 void runFullscreen(Device* display, const char* scriptPath) {
@@ -309,17 +335,32 @@ int main(int argc, char* argv[]) {
     const bool memory_sufficient = true;
 #endif
 
-    // The LVGL terminal allocates a full RGB565 canvas in addition to the normal
-    // display buffers. Without PSRAM this can exhaust internal RAM even on the
-    // 160x128 panel, so keep the original fullscreen renderer on those devices.
+    // The LVGL terminal needs a contiguous RGB565 canvas. On no-PSRAM devices,
+    // try it only when the current internal heap can hold the canvas and glyph data.
+    // If renderer startup still fails, runInWindow() returns false and we fall back.
+    constexpr size_t MIN_INTERNAL_FREE_FOR_LVGL_TERMINAL = 112 * 1024;
+    constexpr size_t MIN_INTERNAL_BLOCK_FOR_LVGL_TERMINAL = 48 * 1024;
+    const uint32_t displayPixels =
+        static_cast<uint32_t>(display_get_resolution_x(display_device)) *
+        static_cast<uint32_t>(display_get_resolution_y(display_device));
+    const bool smallPanel = displayPixels <= 24000;
+    const bool internalMemorySufficient =
+        smallPanel &&
+        memory_heap_free() >= MIN_INTERNAL_FREE_FOR_LVGL_TERMINAL &&
+        memory_heap_largest_block() >= MIN_INTERNAL_BLOCK_FOR_LVGL_TERMINAL;
     const bool useLvgl = module_is_started(&lvgl_module) &&
-        memory_sufficient &&
+        (memory_sufficient || internalMemorySufficient) &&
         !hasArgument(argc, argv, "--no-lvgl");
 
     const char* scriptPath = findScriptPath(argc, argv);
+    bool startedInWindow = false;
     if (useLvgl) {
-        runInWindow(display_device, scriptPath);
-    } else {
+        startedInWindow = runInWindow(display_device, scriptPath);
+        if (!startedInWindow) {
+            LOG_W(TAG, "LVGL terminal did not start; falling back to fullscreen renderer");
+        }
+    }
+    if (!startedInWindow) {
         runFullscreen(display_device, scriptPath);
     }
 
