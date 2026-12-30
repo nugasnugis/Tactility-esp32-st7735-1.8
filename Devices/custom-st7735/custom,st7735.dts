@@ -78,5 +78,7 @@
                 active-low;
                 debounce-ms = <20>;
                 long-press-ms = <500>;
+                repeat-delay-ms = <400>;
+                repeat-interval-ms = <120>;
         };
 };
