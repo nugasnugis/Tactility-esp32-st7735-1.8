@@ -145,6 +145,8 @@ struct Context {
     /** The network that was picked last */
     tt::std::string wifiTarget;
     bool wifiConnectFailed = false;
+    /** Radio startup or scan failed, so Setup must offer a retry instead of spinning forever. */
+    bool wifiScanFailed = false;
     /** The SSIDs of the list items */
     tt::std::vector<tt::std::string> wifiSsids;
     // Wi-Fi work for the app's task, as it blocks. Guarded by the LVGL lock.
