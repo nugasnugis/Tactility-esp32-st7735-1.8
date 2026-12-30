@@ -9,6 +9,7 @@
 #include <graphics/pixel_buffer.h>
 #include <jpeg/jpeg.h>
 #include <lvgl_window_manager/window_manager.h>
+#include <lvgl_window_manager/system_bars.h>
 #include <lvgl/grid_navigation.h>
 #include <lvgl/lvgl.h>
 #include <src/misc/cache/instance/lv_image_cache.h>
@@ -471,6 +472,14 @@ int32_t appMain(int argc, char* argv[]) {
 
     WindowId window = 0;
     bool shouldClose = window_manager_open(ctx.appInstanceId, &eventGroup, &window, nullptr) != ERROR_NONE;
+    if (!shouldClose) {
+        // The Camera preview is a full-screen app. Hide the narrow status strip
+        // (Wi-Fi icon and monochrome separator) so it cannot cover the left edge
+        // of the 160x120 preview on the 160x128 panel.
+        lvgl_lock();
+        system_bars_set_statusbar_visible(false);
+        lvgl_unlock();
+    }
     bool cameraConnected = false;
 
     while (!shouldClose) {
@@ -610,6 +619,9 @@ int32_t appMain(int argc, char* argv[]) {
 
     if (ctx.recorder.isRecording()) ctx.recorder.finish();
     window_manager_close(window);
+    lvgl_lock();
+    system_bars_set_statusbar_visible(true);
+    lvgl_unlock();
     check(app_event_unsubscribe(&subscription) == ERROR_NONE);
     task_event_group_destruct(&eventGroup);
     if (ctx.drawBufferReady) {
