@@ -472,14 +472,6 @@ int32_t appMain(int argc, char* argv[]) {
 
     WindowId window = 0;
     bool shouldClose = window_manager_open(ctx.appInstanceId, &eventGroup, &window, nullptr) != ERROR_NONE;
-    if (!shouldClose) {
-        // The Camera preview is a full-screen app. Hide the narrow status strip
-        // (Wi-Fi icon and monochrome separator) so it cannot cover the left edge
-        // of the 160x120 preview on the 160x128 panel.
-        lvgl_lock();
-        system_bars_set_statusbar_visible(false);
-        lvgl_unlock();
-    }
     bool cameraConnected = false;
 
     while (!shouldClose) {
@@ -496,11 +488,17 @@ int32_t appMain(int argc, char* argv[]) {
             cameraConnected = nnos_camera_spi_ping() == ERROR_NONE;
             WindowContent content{};
             if (window_manager_begin(window, &content)) {
+                // Hide the status strip only while Camera is the visible top window.
+                system_bars_set_statusbar_visible(false);
                 if (content.is_new) createWidgets(content.root, ctx);
                 if (ctx.status != nullptr) {
                     lv_label_set_text(ctx.status, cameraConnected ? "Camera connected" : "No SPI camera");
                 }
                 window_manager_end(window);
+            } else {
+                lvgl_lock();
+                system_bars_set_statusbar_visible(true);
+                lvgl_unlock();
             }
             if (!cameraConnected) {
                 vTaskDelay(pdMS_TO_TICKS(500));
@@ -513,11 +511,16 @@ int32_t appMain(int argc, char* argv[]) {
         if (!ctx.drawBufferReady && !initializeCameraBuffers(ctx, jpeg)) {
             WindowContent content{};
             if (window_manager_begin(window, &content)) {
+                system_bars_set_statusbar_visible(false);
                 if (content.is_new) createWidgets(content.root, ctx);
                 if (ctx.status != nullptr) {
                     lv_label_set_text(ctx.status, "Camera found; not enough RAM");
                 }
                 window_manager_end(window);
+            } else {
+                lvgl_lock();
+                system_bars_set_statusbar_visible(true);
+                lvgl_unlock();
             }
             vTaskDelay(pdMS_TO_TICKS(500));
             continue;
@@ -547,6 +550,7 @@ int32_t appMain(int argc, char* argv[]) {
         WindowContent content{};
         const bool shown = window_manager_begin(window, &content);
         if (shown) {
+            system_bars_set_statusbar_visible(false);
             if (content.is_new) createWidgets(content.root, ctx);
             if (captureResult == ERROR_NONE && width == CAMERA_WIDTH && height == CAMERA_HEIGHT) {
                 if (ctx.drawBufferReady) lv_image_cache_drop(&ctx.drawBuffer);
@@ -580,6 +584,10 @@ int32_t appMain(int argc, char* argv[]) {
                 lv_label_set_text(ctx.status, "Camera link lost");
             }
             window_manager_end(window);
+        } else {
+            lvgl_lock();
+            system_bars_set_statusbar_visible(true);
+            lvgl_unlock();
         }
 
         // File I/O runs outside the window-manager/LVGL lock, after the preview has been updated.
