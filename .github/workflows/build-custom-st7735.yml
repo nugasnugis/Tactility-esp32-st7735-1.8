@@ -8,7 +8,10 @@ on:
     paths:
       - "Devices/custom-st7735/**"
       - "NNOS/**"
+      - "Modules/lvgl-module/**"
+      - "Modules/lvgl-window-manager-module/**"
       - "Modules/nnos-camera-module/**"
+      - "Tactility/Source/app/setup/**"
       - "Tactility/Source/app/camera/**"
       - "Tactility/Source/InitApps.cpp"
       - ".github/actions/build-firmware/**"
