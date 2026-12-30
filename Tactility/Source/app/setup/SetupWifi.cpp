@@ -209,7 +209,9 @@ static void processWifiActions(Context* ctx) {
             }
             lvgl_unlock();
         } else {
+            lvgl_lock();
             ctx->wifiScanFailed = false;
+            lvgl_unlock();
             if (wifi_settings_set_enable(true) != ERROR_NONE) {
                 LOG_E(TAG, "Failed to save the Wi-Fi state");
             }
