@@ -430,6 +430,17 @@ void createWidgets(lv_obj_t* parent, Context* ctx) {
     }
 
     renderCurrent(ctx);
+
+    // Controls created while rendering (e.g. the region list) join the group after this row.
+    // Move the row to the end so leaving the last list item reaches Continue, not the page start.
+    if (lv_group_t* group = lv_obj_get_group(buttonRow); group != nullptr) {
+        lv_group_remove_obj(buttonRow);
+        lv_group_add_obj(group, buttonRow);
+    }
+    if (!lvgl_indev_exists(LV_INDEV_TYPE_POINTER)) {
+        lv_group_focus_obj(buttonRow);
+        lv_gridnav_set_focused(buttonRow, ctx->continueButton, LV_ANIM_OFF);
+    }
 }
 
 /**
