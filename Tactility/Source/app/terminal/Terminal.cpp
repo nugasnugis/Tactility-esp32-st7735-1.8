@@ -205,6 +205,7 @@ struct IoTaskParams {
     TouchInput* touch;
     TerminalRenderer* renderer;
     QueueHandle_t keys;
+    bool lvglHandlesKeyboard;
     uint32_t settingsRevision;
     // Scrolled pixels that don't make a whole line, shown by moving the grid down by part of a row
     int scrollPixelOffset;
@@ -244,14 +245,16 @@ int32_t ioTask(void* arg) {
     while (!shellFinished) {
         params->renderer->prepare();
 
-        // Keys belong to whichever window is on top, so they are left alone while that is not this one.
+        // In the fullscreen renderer, the terminal owns physical keyboard devices.
+        // In the LVGL window renderer, those same devices navigate the on-screen
+        // keyboard, so LVGL must be allowed to receive their key events instead.
         const bool shown = params->renderer->isShown();
-        params->keyboards->setExclusive(shown);
+        params->keyboards->setExclusive(shown && !params->lvglHandlesKeyboard);
 
         // A scroll replaces every row at once, so the renderer is told to repaint rather than rely
         // on its per-cell comparison.
         keyHandled = false;
-        bool viewMoved = shown && params->keyboards->pump(handleKey);
+        bool viewMoved = shown && !params->lvglHandlesKeyboard && params->keyboards->pump(handleKey);
         TerminalKey key;
         while (params->keys != nullptr && xQueueReceive(params->keys, &key, 0) == pdTRUE) {
             if (handleKey(key.key, key.ctrl, key.alt)) {
@@ -381,6 +384,7 @@ bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, 
         .touch = touchToExit ? &touch : nullptr,
         .renderer = &renderer,
         .keys = keys,
+        .lvglHandlesKeyboard = lvglHandlesKeyboard,
         .settingsRevision = settingsRevision,
         .scrollPixelOffset = 0,
     };
