@@ -323,7 +323,7 @@ bool runOnFileOperationsTask(Work work) {
 
 } // namespace
 
-void runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, const char* scriptPath, void (*onSettingsRequested)(), QueueHandle_t keys) {
+bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, const char* scriptPath, void (*onSettingsRequested)(), QueueHandle_t keys) {
     stopRequested = false;
     shellFinished = false;
 
@@ -345,19 +345,19 @@ void runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, 
     });
     if (font == nullptr) {
         LOG_E(TAG, "Failed to load font");
-        return;
+        return false;
     }
     renderer.setFont(font.get());
 
     if (vterm_init() != ERROR_NONE) {
         LOG_E(TAG, "vterm_init failed");
-        return;
+        return false;
     }
 
     if (!renderer.begin(display)) {
         LOG_E(TAG, "Renderer failed to start");
         vterm_deinit();
-        return;
+        return false;
     }
 
     // Tell vterm the real drawable size, which may be smaller than its compiled-in grid.
@@ -424,4 +424,5 @@ void runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, 
     vterm_deinit();
 
     LOG_I(TAG, "Terminal stopped");
+    return ioHandle != nullptr;
 }
