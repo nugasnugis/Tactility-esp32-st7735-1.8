@@ -330,6 +330,30 @@ bool decodeFrame(Context& ctx, const uint8_t* jpeg, size_t jpegSize) {
     return jpeg_decode_blocks(jpeg, jpegSize, &config, decodeBlock, ctx.pixels) == ERROR_NONE;
 }
 
+bool initializeCameraBuffers(Context& ctx, uint8_t*& jpeg) {
+    auto* candidateJpeg = static_cast<uint8_t*>(malloc(JPEG_CAPACITY));
+    PixelBuffer* candidatePixels = pixel_buffer_create(DISPLAY_COLOR_FORMAT_RGB565, CAMERA_WIDTH, CAMERA_HEIGHT);
+    if (candidateJpeg == nullptr || candidatePixels == nullptr) {
+        free(candidateJpeg);
+        if (candidatePixels != nullptr) pixel_buffer_free(candidatePixels);
+        return false;
+    }
+
+    const size_t stride = pixel_buffer_get_stride_bytes(candidatePixels);
+    if (lv_draw_buf_init(&ctx.drawBuffer, CAMERA_WIDTH, CAMERA_HEIGHT, LV_COLOR_FORMAT_RGB565,
+                         stride, pixel_buffer_get_data(candidatePixels), stride * CAMERA_HEIGHT) != LV_RESULT_OK) {
+        free(candidateJpeg);
+        pixel_buffer_free(candidatePixels);
+        ctx.drawBuffer = {};
+        return false;
+    }
+
+    jpeg = candidateJpeg;
+    ctx.pixels = candidatePixels;
+    ctx.drawBufferReady = true;
+    return true;
+}
+
 bool savePhoto(Context& ctx, const uint8_t* data, size_t size, char* savedPath, size_t savedPathSize) {
     if (mkdir("/sdcard/DCIM", 0775) != 0 && errno != EEXIST) {
         return false;
@@ -435,22 +459,10 @@ void createWidgets(lv_obj_t* root, Context& ctx) {
 int32_t appMain(int argc, char* argv[]) {
     Context ctx{};
     ctx.appInstanceId = app_scheduler_current_app_id();
-    auto* jpeg = static_cast<uint8_t*>(malloc(JPEG_CAPACITY));
-    ctx.pixels = pixel_buffer_create(DISPLAY_COLOR_FORMAT_RGB565, CAMERA_WIDTH, CAMERA_HEIGHT);
-    if (jpeg == nullptr || ctx.pixels == nullptr) {
-        free(jpeg);
-        if (ctx.pixels != nullptr) pixel_buffer_free(ctx.pixels);
-        return 1;
-    }
-
-    const size_t stride = pixel_buffer_get_stride_bytes(ctx.pixels);
-    if (lv_draw_buf_init(&ctx.drawBuffer, CAMERA_WIDTH, CAMERA_HEIGHT, LV_COLOR_FORMAT_RGB565,
-                         stride, pixel_buffer_get_data(ctx.pixels), stride * CAMERA_HEIGHT) != LV_RESULT_OK) {
-        free(jpeg);
-        pixel_buffer_free(ctx.pixels);
-        return 1;
-    }
-    ctx.drawBufferReady = true;
+    // Do not reserve the camera's large JPEG and RGB buffers until the SPI peer
+    // has answered. With the camera disconnected, the app must still open and
+    // show a useful status on the 4 MB / no-PSRAM board.
+    uint8_t* jpeg = nullptr;
 
     TaskEventGroup eventGroup{};
     task_event_group_construct(&eventGroup);
@@ -485,6 +497,21 @@ int32_t appMain(int argc, char* argv[]) {
                 vTaskDelay(pdMS_TO_TICKS(500));
                 continue;
             }
+        }
+
+        // Camera buffers are intentionally lazy: an unplugged camera consumes almost
+        // no extra heap, and a low-memory allocation failure is shown instead of exiting.
+        if (!ctx.drawBufferReady && !initializeCameraBuffers(ctx, jpeg)) {
+            WindowContent content{};
+            if (window_manager_begin(window, &content)) {
+                if (content.is_new) createWidgets(content.root, ctx);
+                if (ctx.status != nullptr) {
+                    lv_label_set_text(ctx.status, "Camera found; not enough RAM");
+                }
+                window_manager_end(window);
+            }
+            vTaskDelay(pdMS_TO_TICKS(500));
+            continue;
         }
 
         size_t jpegSize = 0;
@@ -585,10 +612,14 @@ int32_t appMain(int argc, char* argv[]) {
     window_manager_close(window);
     check(app_event_unsubscribe(&subscription) == ERROR_NONE);
     task_event_group_destruct(&eventGroup);
-    lvgl_lock();
-    lv_image_cache_drop(&ctx.drawBuffer);
-    lvgl_unlock();
-    pixel_buffer_free(ctx.pixels);
+    if (ctx.drawBufferReady) {
+        lvgl_lock();
+        lv_image_cache_drop(&ctx.drawBuffer);
+        lvgl_unlock();
+    }
+    if (ctx.pixels != nullptr) {
+        pixel_buffer_free(ctx.pixels);
+    }
     free(jpeg);
     return 0;
 }
