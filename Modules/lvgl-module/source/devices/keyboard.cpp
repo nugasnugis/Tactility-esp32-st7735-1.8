@@ -38,6 +38,9 @@ static void* back_handler_context;
 
 extern "C" {
 
+// Used by the keypad read callback before its implementation later in this file.
+static bool close_software_keyboard_on_back();
+
 void lvgl_keyboard_on_start_lvgl() {
     lvgl_lock();
     keyboard_group = lv_group_create();
