@@ -80,9 +80,19 @@ void showKeyboard(WindowContext* ctx, bool visible) {
         lv_label_set_text(ctx->keyboardToggleIcon, visible ? LV_SYMBOL_CLOSE : LV_SYMBOL_KEYBOARD);
     }
     if (visible && ctx->keyboard != nullptr) {
-        lv_group_focus_obj(ctx->keyboard);
+        lv_group_t* group = lv_obj_get_group(ctx->keyboard);
+        if (group != nullptr) {
+            lv_group_focus_obj(ctx->keyboard);
+            // In editing mode LVGL maps UP/DOWN to the keyboard matrix instead
+            // of moving focus away to the next widget.
+            lv_group_set_editing(group, true);
+        }
     } else if (ctx->keyboardToggle != nullptr) {
-        lv_group_focus_obj(ctx->keyboardToggle);
+        lv_group_t* group = lv_obj_get_group(ctx->keyboardToggle);
+        if (group != nullptr) {
+            lv_group_set_editing(group, false);
+            lv_group_focus_obj(ctx->keyboardToggle);
+        }
     }
 }
 
