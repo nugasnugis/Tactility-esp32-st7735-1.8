@@ -326,7 +326,7 @@ bool runOnFileOperationsTask(Work work) {
 
 } // namespace
 
-bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, const char* scriptPath, void (*onSettingsRequested)(), QueueHandle_t keys) {
+bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, const char* scriptPath, void (*onSettingsRequested)(), QueueHandle_t keys, bool lvglHandlesKeyboard) {
     stopRequested = false;
     shellFinished = false;
 
