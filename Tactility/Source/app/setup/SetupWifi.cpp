@@ -46,6 +46,13 @@ static void onWifiRetryClicked(lv_event_t* event) {
     connectToNetwork(ctx, ctx->wifiTarget);
 }
 
+static void onWifiScanRetryClicked(lv_event_t* event) {
+    auto* ctx = static_cast<Context*>(lv_event_get_user_data(event));
+    ctx->wifiScanFailed = false;
+    ctx->radioOnRequested = true;
+    task_event_group_signal(ctx->eventGroup, ctx->wifiActionBit);
+}
+
 /** A text with a spinner next to it */
 static void createBusyRow(lv_obj_t* parent, const char* text) {
     auto* row = lv_obj_create(parent);
@@ -70,6 +77,16 @@ void renderWifi(Context* ctx) {
     if (station == WIFI_STATION_STATE_CONNECTION_PENDING) {
         lv_obj_set_flex_align(container, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         createBusyRow(container, tr("Connecting"));
+        return;
+    }
+
+    if (ctx->wifiScanFailed) {
+        lv_obj_set_flex_align(container, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(container, LV_DPX(8), LV_STATE_DEFAULT);
+        lv_label_set_text(lv_label_create(container), tr("Wi-Fi could not start scanning."));
+        auto* retry = lv_button_create(container);
+        lv_label_set_text(lv_label_create(retry), tr("Retry scan"));
+        lv_obj_add_event_cb(retry, onWifiScanRetryClicked, LV_EVENT_SHORT_CLICKED, ctx);
         return;
     }
 
@@ -153,6 +170,7 @@ void enterWifiSetup(Context* ctx) {
     lvgl_lock();
     ctx->phase = Phase::WifiSetup;
     ctx->wifiConnectFailed = false;
+    ctx->wifiScanFailed = false;
     updateWifiState(ctx);
     if (ctx->wifiDevice != nullptr) {
         ctx->wifiState.setScanning(wifi_is_scanning(ctx->wifiDevice));
@@ -181,15 +199,32 @@ static void processWifiActions(Context* ctx) {
         return;
     }
     if (radioOn) {
-        if (wifi_set_radio_on(ctx->wifiDevice) == ERROR_NONE) {
+        const error_t radioError = wifi_set_radio_on(ctx->wifiDevice);
+        if (radioError != ERROR_NONE) {
+            LOG_E(TAG, "Failed to turn the Wi-Fi radio on: %s", error_to_string(radioError));
+            lvgl_lock();
+            ctx->wifiScanFailed = true;
+            if (ctx->phase == Phase::WifiSetup && ctx->wifiContainer != nullptr) {
+                renderWifi(ctx);
+            }
+            lvgl_unlock();
+        } else {
+            ctx->wifiScanFailed = false;
             if (wifi_settings_set_enable(true) != ERROR_NONE) {
                 LOG_E(TAG, "Failed to save the Wi-Fi state");
             }
-            if (!wifi_is_scanning(ctx->wifiDevice) && wifi_scan(ctx->wifiDevice) != ERROR_NONE) {
-                LOG_E(TAG, "Failed to start scan");
+            if (!wifi_is_scanning(ctx->wifiDevice)) {
+                const error_t scanError = wifi_scan(ctx->wifiDevice);
+                if (scanError != ERROR_NONE) {
+                    LOG_E(TAG, "Failed to start Wi-Fi scan: %s", error_to_string(scanError));
+                    lvgl_lock();
+                    ctx->wifiScanFailed = true;
+                    if (ctx->phase == Phase::WifiSetup && ctx->wifiContainer != nullptr) {
+                        renderWifi(ctx);
+                    }
+                    lvgl_unlock();
+                }
             }
-        } else {
-            LOG_E(TAG, "Failed to turn the Wi-Fi radio on");
         }
     }
     if (!ssid.empty()) {
@@ -218,11 +253,13 @@ static void onWifiEvent(Context* ctx, WifiEvent event) {
     bool rebuild = true;
     switch (event.type) {
         case WIFI_EVENT_TYPE_SCAN_STARTED:
+            ctx->wifiScanFailed = false;
             ctx->wifiState.setScanning(true);
             // Rebuilding the list resets the keyboard focus
             rebuild = ctx->wifiState.getApRecords().empty();
             break;
         case WIFI_EVENT_TYPE_SCAN_FINISHED:
+            ctx->wifiScanFailed = false;
             ctx->wifiState.setScanning(false);
             ctx->wifiState.updateApRecords(ctx->wifiDevice, true);
             break;
