@@ -45,7 +45,7 @@
                 pin-mosi = <&gpio0 23 GPIO_FLAG_NONE>;
                 pin-miso = <&gpio0 19 GPIO_FLAG_NONE>;
                 pin-sclk = <&gpio0 18 GPIO_FLAG_NONE>;
-
+                miso-pull-up;
                 // Mount the SD card before the display sends any SPI traffic.
                 // Both peripherals share SPI2; SD must enter SPI mode first.
                 sdcard@1 {

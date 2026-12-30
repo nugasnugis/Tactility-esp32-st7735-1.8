@@ -54,11 +54,40 @@ static int pin_or_unused(const struct GpioPinSpec& pin) {
     return pin.gpio_controller == nullptr ? -1 : static_cast<int>(pin.pin);
 }
 
+// SD-over-SPI must enter SPI mode before any other device on the shared
+// bus sends traffic. Do not rely on DTS child enumeration order (for example,
+// display@0 may be visited before sdcard@1).
+struct SdStartupContext {
+    error_t result = ERROR_NONE;
+    bool found = false;
+};
+
+static bool start_sd_child_before_display(Device* child, void* context) {
+    if (!device_is_compatible(child, "espressif,esp32-sdspi")) return true;
+
+    auto* startup = static_cast<SdStartupContext*>(context);
+    startup->found = true;
+    startup->result = device_start(child);
+    return false;
+}
+
+static error_t ensure_sd_started_before_display(Device* parent) {
+    SdStartupContext startup;
+    device_for_each_child(parent, &startup, start_sd_child_before_display);
+    return startup.result;
+}
+
 // region Driver lifecycle
 
 static error_t start(Device* device) {
     auto* parent = device_get_parent(device);
     check(device_get_type(parent) == &SPI_CONTROLLER_TYPE);
+
+    const error_t sd_start_result = ensure_sd_started_before_display(parent);
+    if (sd_start_result != ERROR_NONE) {
+        LOG_E(TAG, "Failed to start SD SPI child before display initialization (error %d)", sd_start_result);
+        return sd_start_result;
+    }
 
     const auto* spi_config = static_cast<const Esp32SpiConfig*>(parent->config);
     const auto* config = GET_CONFIG(device);
@@ -67,6 +96,16 @@ static error_t start(Device* device) {
     if (esp32_spi_get_cs_pin(device, &cs_pin) != ERROR_NONE) {
         LOG_E(TAG, "Failed to resolve CS pin");
         return ERROR_RESOURCE;
+    }
+
+    // esp_lcd configures its own CS GPIO. Hand the line over only after the
+    // SPI controller has initialized it inactive-high for the SD card probe.
+    spi_controller_lock(parent);
+    const error_t cs_handoff_result = esp32_spi_handoff_cs_pin(device);
+    spi_controller_unlock(parent);
+    if (cs_handoff_result != ERROR_NONE) {
+        LOG_E(TAG, "Failed to hand off CS GPIO to esp_lcd");
+        return cs_handoff_result;
     }
 
     auto* internal = static_cast<St7735Internal*>(malloc(sizeof(St7735Internal)));

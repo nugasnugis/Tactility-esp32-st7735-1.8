@@ -19,8 +19,9 @@ constexpr auto TAG = "esp32_sdspi_fs";
 
 }
 
-// A card that was in the middle of a transfer when the CPU reset can fail its first init and work on the next one
-static constexpr uint32_t MOUNT_RETRY_DELAYS_MS[] = { 100, 250 };
+// Fall back to lower SPI clocks when marginal signal integrity corrupts card initialization.
+// Keep the board's configured rate as the first choice for normal throughput.
+static constexpr int MOUNT_FALLBACK_FREQUENCIES_KHZ[] = { 10000, 4000 };
 
 #define GET_DATA(data) static_cast<Esp32SdspiFsData*>(data)
 
@@ -87,13 +88,21 @@ static error_t mount(void* data) {
     esp_err_t result = esp_vfs_fat_sdspi_mount(
         fs_data->mount_path.c_str(), &host, &slot_config, &mount_config, &fs_data->card
     );
-    // ESP_FAIL means that there is no usable filesystem, which another attempt doesn't change
-    for (const uint32_t delay_ms : MOUNT_RETRY_DELAYS_MS) {
+    // A protocol/CRC error can be caused by wiring, adapters, or board-level
+    // signal integrity. Retry at conservative rates before declaring the card
+    // unavailable. ESP_FAIL is reserved for a card with no usable FAT filesystem.
+    for (const int fallback_frequency_khz : MOUNT_FALLBACK_FREQUENCIES_KHZ) {
         if (result == ESP_OK || result == ESP_FAIL) {
             break;
         }
-        LOG_W(TAG, "Mounting failed: %s. Trying again in %u ms", esp_err_to_name(result), static_cast<unsigned>(delay_ms));
-        delay_millis(delay_ms);
+        if (fallback_frequency_khz >= host.max_freq_khz) {
+            continue;
+        }
+
+        LOG_W(TAG, "Mounting failed at %d kHz: %s. Retrying at %d kHz",
+              host.max_freq_khz, esp_err_to_name(result), fallback_frequency_khz);
+        delay_millis(100);
+        host.max_freq_khz = fallback_frequency_khz;
         result = esp_vfs_fat_sdspi_mount(
             fs_data->mount_path.c_str(), &host, &slot_config, &mount_config, &fs_data->card
         );
@@ -109,7 +118,7 @@ static error_t mount(void* data) {
     }
 
     sdmmc_card_print_info(stdout, fs_data->card);
-    LOG_I(TAG, "Mounted %s", fs_data->mount_path.c_str());
+    LOG_I(TAG, "Mounted %s at %d kHz", fs_data->mount_path.c_str(), host.max_freq_khz);
     return ERROR_NONE;
 }
 

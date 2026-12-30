@@ -51,6 +51,17 @@ struct Esp32SpiConfig {
 error_t esp32_spi_get_cs_pin(struct Device* child_device, struct GpioPinSpec* out_pin);
 
 /**
+ * @brief Hand a child's chip-select pin from the generic controller to its native ESP-IDF driver.
+ *
+ * The pin is first driven inactive, then changed to input with a pull-up so the
+ * native driver can configure it without inheriting the generic GPIO output
+ * reservation. This also keeps the line idle-high during the handoff.
+ * @param[in] child_device a child of an SPI controller
+ * @retval ERROR_NONE on success
+ */
+error_t esp32_spi_handoff_cs_pin(struct Device* child_device);
+
+/**
  * @brief Drive all CS pins on this SPI bus high (deselected).
  * @param[in] device the SPI controller device
  */

@@ -8,6 +8,7 @@
 #include <tactility/drivers/esp32_gpio_helpers.h>
 #include <tactility/drivers/gpio_controller.h>
 #include <driver/spi_master.h>
+#include <driver/gpio.h>
 #include <esp_memory_utils.h>
 #include <esp_private/gdma.h>
 #include <esp_private/spi_common_internal.h>
@@ -337,21 +338,38 @@ static error_t start(Device* device) {
     }
 #endif
 
-    // MISO is only actively driven by the selected slave; between commands (and briefly during
-    // slave selection/response) it floats, which can be read as spurious bits. A weak pull-up
-    // costs nothing against an actively-driven line and avoids that, e.g. on SD-over-SPI this
-    // shows up as CMD8/if_cond failing with a garbled/invalid response. Opt-in per board though:
-    // it's been observed to instead prevent an SD card from responding to CMD0 at all elsewhere.
+    // Configure only the MISO pad's pull resistor. gpio_descriptor_set_flags()
+    // calls gpio_config(), which reconfigures a pin after the SPI peripheral has
+    // claimed it and can trigger GPIO reservation conflicts on the shared bus.
     if (data->miso_descriptor != nullptr && dts_config->miso_pull_up) {
-        gpio_descriptor_set_flags(data->miso_descriptor, GPIO_FLAG_DIRECTION_INPUT | GPIO_FLAG_PULL_UP);
+        const gpio_num_t miso_pin = get_native_pin(data->miso_descriptor);
+        const esp_err_t pull_result = gpio_set_pull_mode(miso_pin, GPIO_PULLUP_ONLY);
+        if (pull_result != ESP_OK) {
+            LOG_E(TAG, "Failed to enable MISO pull-up: %s", esp_err_to_name(pull_result));
+            spi_bus_free(dts_config->host);
+            data->cleanup_pins();
+            device_set_driver_data(device, nullptr);
+            delete data;
+            return ERROR_RESOURCE;
+        }
     }
 
-    // Acquire CS pins
+    // Initialize every configured CS as an output and leave it deselected.
+    // Native ESP-IDF children explicitly hand their pin over when they start.
     for (uint8_t i = 0; i < dts_config->cs_gpios_count; i++) {
         const GpioPinSpec* cs = &dts_config->cs_gpios[i];
         GpioDescriptor* desc = nullptr;
         if (cs->gpio_controller != nullptr) {
-            desc = gpio_descriptor_acquire(cs->gpio_controller, cs->pin, GPIO_FLAG_DIRECTION_OUTPUT | GPIO_FLAG_ACTIVE_LOW, GPIO_OWNER_SPI);
+            desc = gpio_descriptor_acquire(cs->gpio_controller, cs->pin,
+                GPIO_FLAG_DIRECTION_OUTPUT | GPIO_FLAG_ACTIVE_LOW, GPIO_OWNER_SPI);
+            if (desc == nullptr) {
+                LOG_E(TAG, "Failed to acquire SPI CS GPIO %u", cs->pin);
+                spi_bus_free(dts_config->host);
+                data->cleanup_pins();
+                device_set_driver_data(device, nullptr);
+                delete data;
+                return ERROR_RESOURCE;
+            }
         }
         data->cs_descriptors.push_back(desc);
     }
@@ -359,6 +377,40 @@ static error_t start(Device* device) {
     esp32_spi_deselect_all_cs(device);
 
     data->initialized = true;
+    return ERROR_NONE;
+}
+
+error_t esp32_spi_handoff_cs_pin(Device* child_device) {
+    if (child_device == nullptr) return ERROR_INVALID_ARGUMENT;
+
+    auto* parent = device_get_parent(child_device);
+    if (parent == nullptr || device_get_type(parent) != &SPI_CONTROLLER_TYPE) {
+        return ERROR_INVALID_STATE;
+    }
+
+    auto* data = GET_DATA(parent);
+    const auto* config = GET_CONFIG(parent);
+    if (data == nullptr) return ERROR_INVALID_STATE;
+
+    const int32_t index = child_device->address;
+    if (index < 0 || index >= config->cs_gpios_count ||
+        static_cast<size_t>(index) >= data->cs_descriptors.size()) {
+        return ERROR_OUT_OF_RANGE;
+    }
+
+    GpioDescriptor*& descriptor = data->cs_descriptors[static_cast<size_t>(index)];
+    if (descriptor == nullptr) return ERROR_NONE; // No GPIO CS, or already handed off.
+
+    // Preserve the SPI idle state first. Then switch to input+pull-up: the GPIO
+    // controller revokes its own output reservation when gpio_config() changes
+    // the pin to input, allowing esp_lcd/SDSPI to claim it without a conflict.
+    error_t result = gpio_descriptor_set_level(descriptor, false);
+    if (result != ERROR_NONE) return result;
+
+    result = gpio_descriptor_set_flags(descriptor, GPIO_FLAG_DIRECTION_INPUT | GPIO_FLAG_PULL_UP);
+    if (result != ERROR_NONE) return result;
+
+    release_pin(&descriptor);
     return ERROR_NONE;
 }
 

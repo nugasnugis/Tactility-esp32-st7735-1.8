@@ -95,15 +95,24 @@ static error_t start(Device* device) {
 
     // Card init below runs through the SD host driver's own do_transaction, which is not yet
     // patched to take the bus lock (that only happens once esp32_sdcard_install_bus_lock() runs,
-    // after a successful mount) - so this whole window, from CS bit-banging through mount, needs
+    // after a successful mount) - so this whole window, from CS handoff through mount, needs
     // the coarse controller lock instead.
     spi_controller_lock(parent);
 
-    // Lower all CS pins
+    const error_t cs_handoff_result = esp32_spi_handoff_cs_pin(device);
+    if (cs_handoff_result != ERROR_NONE) {
+        LOG_E(TAG, "Failed to hand off SD CS GPIO to native SDSPI driver");
+        spi_controller_unlock(parent);
+        data->cleanup_pins();
+        device_set_driver_data(device, nullptr);
+        data->unlock();
+        delete data;
+        return cs_handoff_result;
+    }
+
+    // The SD CS line is now owned by native SDSPI. Keep all remaining generic
+    // SPI chip-select lines (including the display CS) deasserted during mount.
     esp32_spi_deselect_all_cs(parent);
-    // Manually set the CS pin fo
-    gpio_set_direction(static_cast<gpio_num_t>(cs_pin_spec.pin), GPIO_MODE_OUTPUT);
-    gpio_set_level(static_cast<gpio_num_t>(cs_pin_spec.pin), 255);
 
     data->fs_handle = esp32_sdspi_fs_alloc(config, spi_config->host, cs_pin_spec.pin, "/sdcard");
     if (!data->fs_handle) {
