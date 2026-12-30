@@ -740,6 +740,10 @@ void View::runMenuAction(MenuAction action) {
 }
 
 void View::onDirEntryKeyPressed(const ::std::string& name, uint32_t key) {
+    // Keep the keyboard-focused item as the target of the toolbar's More menu.
+    // This makes rename/delete/copy/cut accessible on devices without a pointer.
+    state->setSelectedChildEntry(name);
+
     // Space shows the menu like a long press
     if (key == ' ') {
         onDirEntryLongPressed(name);
@@ -799,6 +803,20 @@ void View::onDirEntryKeyPressed(const ::std::string& name, uint32_t key) {
 
 void View::onOverflowPressed() {
     ::std::vector<MenuAction> actions = { MenuAction::NewFile, MenuAction::NewFolder };
+
+    // The current keyboard-focused entry is the target. On the six-button NNOS
+    // device this avoids requiring a touch long-press to manage files.
+    if (state->getCurrentPath() != "/") {
+        const auto selectedName = state->getSelectedChildEntry();
+        dirent entry {};
+        if (!selectedName.empty() && findDirent(selectedName, entry) && entry.d_type != file::TT_DT_LNK) {
+            actions.push_back(MenuAction::Rename);
+            actions.push_back(MenuAction::Delete);
+            actions.push_back(MenuAction::Copy);
+            actions.push_back(MenuAction::Cut);
+        }
+    }
+
     if (state->hasClipboard()) {
         actions.push_back(MenuAction::Paste);
     }
