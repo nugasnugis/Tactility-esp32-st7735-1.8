@@ -236,10 +236,17 @@ void WindowRenderer::prepare() {
     }
     WindowContent content {};
     if (window_manager_begin(context->window, &content)) {
+        // The terminal owns the full panel only while it is the topmost window.
+        system_bars_set_statusbar_visible(false);
         if (content.is_new) {
             createWidgets(content.root, context);
         }
         window_manager_end(context->window);
+    } else {
+        // A window above Terminal needs the normal system strip back.
+        lvgl_lock();
+        system_bars_set_statusbar_visible(true);
+        lvgl_unlock();
     }
 }
 
@@ -276,12 +283,8 @@ bool runInWindow(Device* display, const char* scriptPath) {
     bool started = false;
     if (window_manager_open(ctx.appInstanceId, &ctx.eventGroup, &ctx.window, &windowEvents) == ERROR_NONE) {
         ctx.windowBit = event_subscription_get_bit(windowEvents);
-        lvgl_lock();
-        system_bars_set_statusbar_visible(false);
-        system_bars_set_page_buttons_visible(false);
-        lvgl_unlock();
-
-        // The renderer needs the resized, full-panel canvas before it starts.
+        // The renderer prepares its full-panel window and hides the status strip
+        // only while that window is actually visible.
         ctx.renderer.prepare();
         started = runTerminal(display, ctx.renderer, false, scriptPath, terminalsettings::start, ctx.keys, true);
         window_manager_close(ctx.window);
