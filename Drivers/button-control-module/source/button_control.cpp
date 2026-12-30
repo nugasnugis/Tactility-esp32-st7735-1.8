@@ -31,6 +31,9 @@ struct ButtonControlButtonState {
     uint32_t last_change_time;
     uint32_t short_press_key;
     uint32_t long_press_key;
+    bool repeat_enabled;
+    bool repeat_started;
+    uint32_t next_repeat_time;
 };
 
 struct ButtonControlInternal {
@@ -70,7 +73,7 @@ static bool pop_pending(ButtonControlInternal* internal, ButtonControlPendingEve
 
 // region Driver lifecycle
 
-static error_t acquire_button(const GpioPinSpec& pin, uint32_t short_press_key, uint32_t long_press_key, ButtonControlButtonState* out_state) {
+static error_t acquire_button(const GpioPinSpec& pin, uint32_t short_press_key, uint32_t long_press_key, bool repeat_enabled, ButtonControlButtonState* out_state) {
     if (pin.gpio_controller == nullptr) {
         *out_state = {};
         return ERROR_NONE;
@@ -90,6 +93,9 @@ static error_t acquire_button(const GpioPinSpec& pin, uint32_t short_press_key, 
         .last_change_time = 0,
         .short_press_key = short_press_key,
         .long_press_key = long_press_key,
+        .repeat_enabled = repeat_enabled,
+        .repeat_started = false,
+        .next_repeat_time = 0,
     };
     return ERROR_NONE;
 }
@@ -138,21 +144,21 @@ static error_t start(Device* device) {
         }
 
         internal->directional_mode = true;
-        error = acquire_button(config->pin_up, CODEPOINT_ARROW_UP, CODEPOINT_ARROW_UP, &internal->up);
+        error = acquire_button(config->pin_up, CODEPOINT_ARROW_UP, CODEPOINT_ARROW_UP, true, &internal->up);
         if (error == ERROR_NONE) {
-            error = acquire_button(config->pin_down, CODEPOINT_ARROW_DOWN, CODEPOINT_ARROW_DOWN, &internal->down);
+            error = acquire_button(config->pin_down, CODEPOINT_ARROW_DOWN, CODEPOINT_ARROW_DOWN, true, &internal->down);
         }
         if (error == ERROR_NONE) {
-            error = acquire_button(config->pin_left, CODEPOINT_ARROW_LEFT, CODEPOINT_ARROW_LEFT, &internal->left);
+            error = acquire_button(config->pin_left, CODEPOINT_ARROW_LEFT, CODEPOINT_ARROW_LEFT, true, &internal->left);
         }
         if (error == ERROR_NONE) {
-            error = acquire_button(config->pin_right, CODEPOINT_ARROW_RIGHT, CODEPOINT_ARROW_RIGHT, &internal->right);
+            error = acquire_button(config->pin_right, CODEPOINT_ARROW_RIGHT, CODEPOINT_ARROW_RIGHT, true, &internal->right);
         }
         if (error == ERROR_NONE) {
-            error = acquire_button(config->pin_enter, CODEPOINT_ENTER, CODEPOINT_ENTER, &internal->enter);
+            error = acquire_button(config->pin_enter, CODEPOINT_ENTER, CODEPOINT_ENTER, false, &internal->enter);
         }
         if (error == ERROR_NONE) {
-            error = acquire_button(config->pin_back, CODEPOINT_ESCAPE, CODEPOINT_ESCAPE, &internal->back);
+            error = acquire_button(config->pin_back, CODEPOINT_ESCAPE, CODEPOINT_ESCAPE, false, &internal->back);
         }
     } else {
         if (config->pin_primary.gpio_controller == nullptr) {
@@ -166,6 +172,7 @@ static error_t start(Device* device) {
             config->pin_primary,
             two_button_mode ? CODEPOINT_ENTER : CODEPOINT_FOCUS_NEXT,
             two_button_mode ? CODEPOINT_ESCAPE : CODEPOINT_ENTER,
+            false,
             &internal->primary
         );
         if (error == ERROR_NONE) {
@@ -173,6 +180,7 @@ static error_t start(Device* device) {
                 config->pin_secondary,
                 CODEPOINT_FOCUS_NEXT,
                 CODEPOINT_FOCUS_PREVIOUS,
+                false,
                 &internal->secondary
             );
         }
@@ -222,6 +230,14 @@ static void poll_button(const ButtonControlConfig* config, ButtonControlInternal
     }
 
     if (raw_pressed == state->debounced_pressed) {
+        // Directional keys produce an immediate tap, then repeat after the configured
+        // initial delay. A signed subtraction keeps the deadline safe across millis wrap.
+        if (raw_pressed && state->repeat_started &&
+            static_cast<int32_t>(now - state->next_repeat_time) >= 0) {
+            push_pending(internal, state->short_press_key, true);
+            push_pending(internal, state->short_press_key, false);
+            state->next_repeat_time = now + config->repeat_interval_ms;
+        }
         return;
     }
     state->last_change_time = now;
@@ -229,11 +245,23 @@ static void poll_button(const ButtonControlConfig* config, ButtonControlInternal
 
     if (raw_pressed) {
         state->press_start_time = now;
+        state->repeat_started = state->repeat_enabled &&
+            config->repeat_delay_ms > 0 && config->repeat_interval_ms > 0;
+        if (state->repeat_started) {
+            // First movement happens immediately; only the subsequent movements wait.
+            push_pending(internal, state->short_press_key, true);
+            push_pending(internal, state->short_press_key, false);
+            state->next_repeat_time = now + config->repeat_delay_ms;
+        }
         return;
     }
 
-    // Release: decide short vs. long press by elapsed hold duration, then queue a synthetic
-    // key tap (press followed by release) for the key this gesture maps to.
+    if (state->repeat_started) {
+        state->repeat_started = false;
+        return;
+    }
+
+    // Non-repeating buttons retain the original short/long press behaviour.
     uint32_t held_ms = now - state->press_start_time;
     uint32_t key = held_ms < config->long_press_ms ? state->short_press_key : state->long_press_key;
     push_pending(internal, key, true);
