@@ -557,6 +557,9 @@ void lvgl_software_keyboard_show(LvglSoftwareKeyboard* keyboard, lv_obj_t* texta
     software_keyboard_transition = true;
 
     lv_obj_set_hidden(keyboard->object, false);
+    // The keyboard is created with the root screen, before app windows. Raise it when shown
+    // so later-created window widgets cannot paint over the on-screen keys.
+    lv_obj_move_foreground(keyboard->object);
     lv_keyboard_set_textarea(keyboard->object, textarea);
 
     // The software keyboard must be the active keypad target, not the textarea behind it.
