@@ -4,6 +4,7 @@
 #include "system_bars_internal.h"
 #include "window_manager_internal.h"
 
+#include <app/event.h>
 #include <app/instance.h>
 #include <app/scheduler.h>
 
@@ -234,6 +235,36 @@ void on_overlay_key(lv_event_t* event) {
     if (lv_event_get_key(event) == LV_KEY_ESC) {
         hide_overlay_locked();
     }
+}
+
+/** Called from the LVGL keypad reader with the LVGL lock held. */
+bool on_keyboard_back(void*) {
+    if (overlay.widget != nullptr) {
+        hide_overlay_locked();
+        return true;
+    }
+
+    auto& s = state();
+    AppInstanceId app_instance_id = 0;
+    lv_obj_t* widget = nullptr;
+    mutex_lock(&s.mutex);
+    if (!s.windows.empty()) {
+        app_instance_id = s.windows.back().app_instance_id;
+        widget = s.top_widget;
+    }
+    mutex_unlock(&s.mutex);
+    if (widget == nullptr || app_instance_id == 0) {
+        return false;
+    }
+
+    // Apps can consume Back (for example, Setup returns to its previous step). Otherwise
+    // Back closes the topmost app in the same way as its toolbar close action.
+    bool handled = false;
+    lv_obj_send_event(widget, LV_EVENT_CANCEL, &handled);
+    if (!handled) {
+        app_event_emit_close(app_instance_id);
+    }
+    return true;
 }
 
 struct BuildRequest {
@@ -649,6 +680,7 @@ error_t window_manager_start(void) {
         if (content_widget == nullptr) {
             content_widget = real_widget;
         }
+        lvgl_keyboard_set_back_handler(on_keyboard_back, nullptr);
     }
     lvgl_unlock();
 
@@ -762,6 +794,7 @@ error_t window_manager_stop(void) {
     }
 
     lvgl_lock();
+    lvgl_keyboard_set_back_handler(nullptr, nullptr);
     release_display_locked();
     hide_overlay_locked();
     system_bars_detach();

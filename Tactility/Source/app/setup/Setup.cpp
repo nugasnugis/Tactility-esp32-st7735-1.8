@@ -151,28 +151,28 @@ void clearPackError(Context* ctx) {
     }
 }
 
-void onBackClicked(lv_event_t* event) {
-    auto* ctx = static_cast<Context*>(lv_event_get_user_data(event));
-    // The work of a step runs, e.g. the install of a language pack
+static bool goBack(Context* ctx) {
+    // A running operation cannot be interrupted by Back.
     if (ctx->busy) {
-        return;
+        return true;
     }
     clearPackError(ctx);
     switch (ctx->phase) {
         case Phase::Language:
-            break;
+            return false;
         case Phase::Welcome:
             if (isStepShown(ctx, "language")) {
                 ctx->phase = Phase::Language;
                 lvgl_lock();
                 renderCurrent(ctx);
                 lvgl_unlock();
+                return true;
             }
-            break;
+            return false;
         case Phase::StepChoice:
         case Phase::WifiSetup:
             advanceTo(ctx, ctx->stepIndex);
-            break;
+            return true;
         case Phase::StepIntro:
             if (ctx->stepIndex == 0) {
                 ctx->phase = Phase::Welcome;
@@ -182,7 +182,7 @@ void onBackClicked(lv_event_t* event) {
             } else {
                 showEndOfStep(ctx, ctx->stepIndex - 1);
             }
-            break;
+            return true;
         case Phase::Done:
             // An update can leave no configuration steps, e.g. when only the language step changed
             if (ctx->steps.empty()) {
@@ -193,8 +193,23 @@ void onBackClicked(lv_event_t* event) {
             } else {
                 showEndOfStep(ctx, ctx->steps.size() - 1);
             }
-            break;
+            return true;
     }
+    return false;
+}
+
+void onBackClicked(lv_event_t* event) {
+    auto* ctx = static_cast<Context*>(lv_event_get_user_data(event));
+    goBack(ctx);
+}
+
+static void onSetupBackKey(lv_event_t* event) {
+    auto* handled = static_cast<bool*>(lv_event_get_param(event));
+    if (handled == nullptr) {
+        return;
+    }
+    auto* ctx = static_cast<Context*>(lv_event_get_user_data(event));
+    *handled = goBack(ctx);
 }
 
 void onSkipClicked(lv_event_t* event) {
@@ -299,6 +314,7 @@ void onWindowDeleted(lv_event_t* event) {
 void createWidgets(lv_obj_t* parent, Context* ctx) {
     system_bars_set_statusbar_visible(false);
     lv_obj_add_event_cb(parent, onWindowDeleted, LV_EVENT_DELETE, ctx);
+    lv_obj_add_event_cb(parent, onSetupBackKey, LV_EVENT_CANCEL, ctx);
 
     ctx->content = lv_obj_create(parent);
     lv_obj_remove_style_all(ctx->content);

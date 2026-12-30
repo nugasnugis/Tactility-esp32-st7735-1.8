@@ -14,6 +14,15 @@ struct LvglSoftwareKeyboard {
     lv_obj_t* object;
 };
 
+/** Handles the physical Escape/Back key while the window manager is running. */
+typedef bool (*LvglKeyboardBackHandler)(void* context);
+
+/**
+ * @brief Sets the handler for the physical Escape/Back key.
+ * @warning Caller must hold the LVGL lock.
+ */
+void lvgl_keyboard_set_back_handler(LvglKeyboardBackHandler handler, void* context);
+
 /**
  * @brief Creates an lv_indev_t bound to the given KEYBOARD_TYPE device and registers a read callback
  * that polls the device through its KeyboardApi.

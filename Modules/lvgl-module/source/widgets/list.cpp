@@ -2,6 +2,7 @@
 #define LV_USE_PRIVATE_API 1 // For the lv_obj_class_t declaration
 
 #include <lvgl/widgets/list.h>
+#include <lvgl/grid_navigation.h>
 
 // Not static: the theme styles lists by these classes
 extern "C" const lv_obj_class_t lvgl_list_class = {
@@ -49,10 +50,23 @@ extern "C" const lv_obj_class_t lvgl_list_button_class = {
     .theme_inheritable = LV_OBJ_CLASS_THEME_INHERITABLE_FALSE
 };
 
+static bool has_grid_navigation_ancestor(lv_obj_t* parent) {
+    for (lv_obj_t* ancestor = parent; ancestor != nullptr; ancestor = lv_obj_get_parent(ancestor)) {
+        if (lvgl_grid_navigation_is_container(ancestor)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 lv_obj_t* lvgl_list_create(lv_obj_t* parent) {
     lv_obj_t* obj = lv_obj_class_create_obj(&lvgl_list_class, parent);
     lv_obj_class_init_obj(obj);
     lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_COLUMN);
+    // A list is one stop in the surrounding focus group; its rows are navigated vertically.
+    if (!has_grid_navigation_ancestor(parent)) {
+        lvgl_grid_navigation_add(obj);
+    }
     return obj;
 }
 

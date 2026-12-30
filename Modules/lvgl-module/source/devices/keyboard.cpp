@@ -33,6 +33,8 @@ static lv_obj_t* active_top_object;
 static lv_group_t* keyboard_group;
 // The group that keypad indevs are attached to: keyboard_group, or the group of an overlay
 static lv_group_t* active_group;
+static LvglKeyboardBackHandler back_handler;
+static void* back_handler_context;
 
 extern "C" {
 
@@ -86,6 +88,11 @@ void lvgl_keyboard_set_active_group(lv_group_t* group) {
 
 lv_group_t* lvgl_keyboard_get_app_group() {
     return keyboard_group;
+}
+
+void lvgl_keyboard_set_back_handler(LvglKeyboardBackHandler handler, void* context) {
+    back_handler = handler;
+    back_handler_context = context;
 }
 
 // KeyboardKeyData::key is always a Unicode codepoint (see its doc comment / the CodePoint enum) -
@@ -186,6 +193,34 @@ uint32_t lvgl_keyboard_translate_key(lv_indev_t* indev, const struct KeyboardKey
         }
     }
 
+    // A plain vertically-scrollable widget owns Up/Down while it can still scroll.
+    // At either edge, leave the widget in that direction instead of sending the key
+    // to a neighbouring horizontal grid (which made Down move Back/Skip/Continue sideways).
+    if (focused != nullptr && group != nullptr && !lv_group_get_editing(group) &&
+        !lvgl_grid_navigation_is_container(focused) && lv_obj_has_flag(focused, LV_OBJ_FLAG_SCROLLABLE) &&
+        (lv_obj_get_scroll_dir(focused) & LV_DIR_VER) != 0 &&
+        (key_data->key == CODEPOINT_ARROW_UP || key_data->key == CODEPOINT_ARROW_DOWN)) {
+        if (key_data->pressed) {
+            const int32_t height = lv_obj_get_height(focused);
+            const int32_t step = height > 3 ? height / 3 : 1;
+            const int32_t current = lv_obj_get_scroll_y(focused);
+            if (key_data->key == CODEPOINT_ARROW_UP) {
+                if (lv_obj_get_scroll_top(focused) > 0) {
+                    lv_obj_scroll_to_y(focused, current - step, LV_ANIM_OFF);
+                } else {
+                    lv_group_focus_prev(group);
+                }
+            } else {
+                if (lv_obj_get_scroll_bottom(focused) > 0) {
+                    lv_obj_scroll_to_y(focused, current + step, LV_ANIM_OFF);
+                } else {
+                    lv_group_focus_next(group);
+                }
+            }
+        }
+        return 0;
+    }
+
     return codepoint_to_lv_key(key_data);
 }
 
@@ -200,6 +235,21 @@ static void lvgl_keyboard_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
     }
 
     lv_group_t* group = lv_indev_get_group(indev);
+    const bool software_keyboard_visible = last_software_keyboard.object != nullptr &&
+        !lv_obj_is_hidden(last_software_keyboard.object);
+    if (key_data.key == CODEPOINT_ESCAPE && (back_handler != nullptr || software_keyboard_visible)) {
+        if (key_data.pressed) {
+            if (!close_software_keyboard_on_back() && back_handler != nullptr) {
+                back_handler(back_handler_context);
+            }
+        }
+        // Swallow both edges of the physical Back key so LVGL doesn't see a stray Escape release.
+        data->key = 0;
+        data->state = LV_INDEV_STATE_RELEASED;
+        data->continue_reading = key_data.continue_reading;
+        return;
+    }
+
     if (key_data.key == CODEPOINT_FOCUS_NEXT || key_data.key == CODEPOINT_FOCUS_PREVIOUS) {
         // Devices that can only step through widgets also visit the children of grid navigation containers.
         // LVGL doesn't see these keys: the group would skip the children, as only the container is in the group.
@@ -212,7 +262,7 @@ static void lvgl_keyboard_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
     }
 
     data->key = key_data.key != 0 ? lvgl_keyboard_translate_key(indev, &key_data) : 0;
-    data->state = key_data.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    data->state = (data->key != 0 && key_data.pressed) ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     data->continue_reading = key_data.continue_reading;
 }
 
@@ -332,6 +382,7 @@ void lvgl_hardware_keyboard_remove_custom(lv_indev_t* indev) {
 static void lvgl_software_keyboard_unpan();
 static void lvgl_software_keyboard_pan(LvglSoftwareKeyboard* keyboard, lv_obj_t* textarea);
 static void lvgl_software_keyboard_follow_cursor(LvglSoftwareKeyboard* keyboard, lv_obj_t* textarea);
+static bool close_software_keyboard_on_back();
 
 static void textarea_show_keyboard(lv_event_t* event) {
     // Re-checked here rather than gated once at lvgl_keyboard_add_textarea() time, so a hardware
@@ -367,7 +418,14 @@ static void textarea_hide_keyboard(lv_event_t* event) {
     if (lv_keyboard_get_textarea(last_software_keyboard.object) != target) {
         return;
     }
+    const bool ready = lv_event_get_code(event) == LV_EVENT_READY;
     lvgl_software_keyboard_hide(&last_software_keyboard);
+    if (ready) {
+        if (lv_group_t* group = lv_obj_get_group(target); group != nullptr) {
+            lv_group_set_editing(group, false);
+            lv_group_focus_obj(target);
+        }
+    }
 }
 
 // The keyboard outlives the textarea, and LVGL keeps the pointer to it
@@ -392,9 +450,24 @@ static void keyboard_key_pressed(lv_event_t* event) {
     }
 }
 
+static void keyboard_cancelled(lv_event_t* event) {
+    lv_obj_t* keyboard = lv_event_get_current_target_obj(event);
+    lv_obj_t* textarea = lv_keyboard_get_textarea(keyboard);
+    if (keyboard == last_software_keyboard.object) {
+        lvgl_software_keyboard_hide(&last_software_keyboard);
+    }
+    if (textarea != nullptr) {
+        if (lv_group_t* group = lv_obj_get_group(textarea); group != nullptr) {
+            lv_group_set_editing(group, false);
+            lv_group_focus_obj(textarea);
+        }
+    }
+}
+
 void lvgl_software_keyboard_construct(LvglSoftwareKeyboard* keyboard, lv_obj_t* parent) {
     keyboard->object = lv_keyboard_create(parent);
     lv_obj_add_event_cb(keyboard->object, keyboard_key_pressed, LV_EVENT_VALUE_CHANGED, nullptr);
+    lv_obj_add_event_cb(keyboard->object, keyboard_cancelled, LV_EVENT_CANCEL, nullptr);
     lv_obj_set_hidden(keyboard->object, true);
     last_software_keyboard = *keyboard;
 }
@@ -487,6 +560,21 @@ void lvgl_software_keyboard_show(LvglSoftwareKeyboard* keyboard, lv_obj_t* texta
     assert(keyboard->object != nullptr);
     lv_obj_set_hidden(keyboard->object, false);
     lv_keyboard_set_textarea(keyboard->object, textarea);
+
+    // The software keyboard must be the active keypad target, not the textarea behind it.
+    // Move it to the current group's focus list as overlays can replace the default app group.
+    lv_group_t* target_group = lv_obj_get_group(keyboard->object);
+    if (active_group != nullptr && target_group != active_group) {
+        if (target_group != nullptr) {
+            lv_group_remove_obj(keyboard->object);
+        }
+        lv_group_add_obj(active_group, keyboard->object);
+        target_group = active_group;
+    }
+    if (target_group != nullptr) {
+        lv_group_focus_obj(keyboard->object);
+        lv_group_set_editing(target_group, true);
+    }
     lvgl_software_keyboard_pan(keyboard, textarea);
 }
 
@@ -504,8 +592,26 @@ static void lvgl_software_keyboard_unpan() {
 
 void lvgl_software_keyboard_hide(LvglSoftwareKeyboard* keyboard) {
     assert(keyboard->object != nullptr);
+    if (lv_group_t* group = lv_obj_get_group(keyboard->object); group != nullptr) {
+        lv_group_set_editing(group, false);
+    }
     lv_obj_set_hidden(keyboard->object, true);
     lvgl_software_keyboard_unpan();
+}
+
+static bool close_software_keyboard_on_back() {
+    if (last_software_keyboard.object == nullptr || lv_obj_is_hidden(last_software_keyboard.object)) {
+        return false;
+    }
+    lv_obj_t* textarea = lv_keyboard_get_textarea(last_software_keyboard.object);
+    lvgl_software_keyboard_hide(&last_software_keyboard);
+    if (textarea != nullptr) {
+        if (lv_group_t* group = lv_obj_get_group(textarea); group != nullptr) {
+            lv_group_set_editing(group, false);
+            lv_group_focus_obj(textarea);
+        }
+    }
+    return true;
 }
 
 bool lvgl_software_keyboard_is_enabled() {

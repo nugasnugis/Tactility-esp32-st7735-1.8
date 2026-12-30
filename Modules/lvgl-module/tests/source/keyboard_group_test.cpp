@@ -3,6 +3,7 @@
 #include <lvgl.h>
 #include <lvgl/devices/keyboard.h>
 #include <lvgl/devices/keyboard_private.h>
+#include <tactility/drivers/keyboard.h>
 
 // The tests run on one thread, without the LVGL task
 int lvgl_lock_depth = 0;
@@ -87,4 +88,47 @@ TEST_CASE_FIXTURE(Fixture, "Switching the keyboard group while a key is held rel
     keypad.pressed = false;
     lv_indev_read(indev);
     CHECK_EQ(clicks, 1);
+}
+
+
+TEST_CASE_FIXTURE(Fixture, "Software keyboard takes keypad focus and enters edit mode") {
+    LvglSoftwareKeyboard softwareKeyboard {};
+    lvgl_software_keyboard_construct(&softwareKeyboard, lv_screen_active());
+    lv_obj_t* textarea = lv_textarea_create(lv_screen_active());
+    lvgl_keyboard_add_textarea(&softwareKeyboard, textarea);
+
+    lv_group_t* group = lvgl_keyboard_get_app_group();
+    lv_group_focus_obj(textarea);
+    lvgl_software_keyboard_show(&softwareKeyboard, textarea);
+
+    CHECK_EQ(lv_group_get_focused(group), softwareKeyboard.object);
+    CHECK(lv_group_get_editing(group));
+
+    lvgl_software_keyboard_hide(&softwareKeyboard);
+    CHECK_FALSE(lv_group_get_editing(group));
+    lv_group_focus_obj(textarea);
+    lvgl_software_keyboard_destruct(&softwareKeyboard);
+}
+
+TEST_CASE_FIXTURE(Fixture, "Vertical scroll consumes arrows until its edge, then leaves the scroll widget") {
+    lv_group_t* group = lvgl_keyboard_get_app_group();
+    lv_obj_t* scroll = lv_obj_create(lv_screen_active());
+    lv_obj_set_size(scroll, 100, 60);
+    lv_obj_set_scroll_dir(scroll, LV_DIR_VER);
+    lv_obj_t* content = lv_obj_create(scroll);
+    lv_obj_set_pos(content, 0, 0);
+    lv_obj_set_size(content, 100, 220);
+    lv_obj_update_layout(lv_screen_active());
+
+    lv_group_add_obj(group, scroll);
+    lv_group_focus_obj(scroll);
+
+    KeyboardKeyData down { .key = CODEPOINT_ARROW_DOWN, .pressed = true };
+    CHECK_EQ(lvgl_keyboard_translate_key(indev, &down), 0);
+    CHECK(lv_obj_get_scroll_y(scroll) > 0);
+
+    lv_obj_scroll_to_y(scroll, 1000, LV_ANIM_OFF);
+    lv_obj_update_layout(scroll);
+    CHECK_EQ(lvgl_keyboard_translate_key(indev, &down), 0);
+    CHECK_NE(lv_group_get_focused(group), scroll);
 }
