@@ -33,6 +33,8 @@ static lv_obj_t* active_top_object;
 static lv_group_t* keyboard_group;
 // The group that keypad indevs are attached to: keyboard_group, or the group of an overlay
 static lv_group_t* active_group;
+// Suppresses textarea focus/defocus callbacks during virtual-keyboard focus transfers.
+static bool software_keyboard_transition = false;
 static LvglKeyboardBackHandler back_handler;
 static void* back_handler_context;
 
@@ -385,12 +387,12 @@ void lvgl_hardware_keyboard_remove_custom(lv_indev_t* indev) {
 static void lvgl_software_keyboard_unpan();
 static void lvgl_software_keyboard_pan(LvglSoftwareKeyboard* keyboard, lv_obj_t* textarea);
 static void lvgl_software_keyboard_follow_cursor(LvglSoftwareKeyboard* keyboard, lv_obj_t* textarea);
+static void lvgl_software_keyboard_hide_internal(LvglSoftwareKeyboard* keyboard, bool restore_textarea_focus);
 static bool close_software_keyboard_on_back();
 
 static void textarea_show_keyboard(lv_event_t* event) {
-    // Re-checked here rather than gated once at lvgl_keyboard_add_textarea() time, so a hardware
-    // keyboard that connects/disconnects after the textarea was created is honored immediately.
-    if (!lvgl_software_keyboard_is_enabled()) {
+    // Focusing the keyboard defocuses its textarea; ignore that internal focus transfer.
+    if (software_keyboard_transition || !lvgl_software_keyboard_is_enabled()) {
         return;
     }
     lv_obj_t* target = lv_event_get_current_target_obj(event);
@@ -413,7 +415,7 @@ static void textarea_cursor_moved(lv_event_t* event) {
 }
 
 static void textarea_hide_keyboard(lv_event_t* event) {
-    if (last_software_keyboard.object == nullptr) {
+    if (software_keyboard_transition || last_software_keyboard.object == nullptr) {
         return;
     }
     // Only hide if the keyboard is actually bound to the textarea that triggered this
@@ -421,14 +423,11 @@ static void textarea_hide_keyboard(lv_event_t* event) {
     if (lv_keyboard_get_textarea(last_software_keyboard.object) != target) {
         return;
     }
-    const bool ready = lv_event_get_code(event) == LV_EVENT_READY;
-    lvgl_software_keyboard_hide(&last_software_keyboard);
-    if (ready) {
-        if (lv_group_t* group = lv_obj_get_group(target); group != nullptr) {
-            lv_group_set_editing(group, false);
-            lv_group_focus_obj(target);
-        }
-    }
+    // READY returns focus to the textarea; DEFOCUSED means another widget requested focus.
+    lvgl_software_keyboard_hide_internal(
+        &last_software_keyboard,
+        lv_event_get_code(event) == LV_EVENT_READY
+    );
 }
 
 // The keyboard outlives the textarea, and LVGL keeps the pointer to it
@@ -440,7 +439,7 @@ static void textarea_deleted(lv_event_t* event) {
     if (lv_keyboard_get_textarea(last_software_keyboard.object) != target) {
         return;
     }
-    lvgl_software_keyboard_hide(&last_software_keyboard);
+    lvgl_software_keyboard_hide_internal(&last_software_keyboard, false);
     lv_keyboard_set_textarea(last_software_keyboard.object, nullptr);
 }
 
@@ -455,15 +454,8 @@ static void keyboard_key_pressed(lv_event_t* event) {
 
 static void keyboard_cancelled(lv_event_t* event) {
     lv_obj_t* keyboard = lv_event_get_current_target_obj(event);
-    lv_obj_t* textarea = lv_keyboard_get_textarea(keyboard);
     if (keyboard == last_software_keyboard.object) {
-        lvgl_software_keyboard_hide(&last_software_keyboard);
-    }
-    if (textarea != nullptr) {
-        if (lv_group_t* group = lv_obj_get_group(textarea); group != nullptr) {
-            lv_group_set_editing(group, false);
-            lv_group_focus_obj(textarea);
-        }
+        lvgl_software_keyboard_hide_internal(&last_software_keyboard, true);
     }
 }
 
@@ -561,6 +553,9 @@ static void lvgl_software_keyboard_follow_cursor(LvglSoftwareKeyboard* keyboard,
 
 void lvgl_software_keyboard_show(LvglSoftwareKeyboard* keyboard, lv_obj_t* textarea) {
     assert(keyboard->object != nullptr);
+    const bool previous_transition = software_keyboard_transition;
+    software_keyboard_transition = true;
+
     lv_obj_set_hidden(keyboard->object, false);
     lv_keyboard_set_textarea(keyboard->object, textarea);
 
@@ -579,6 +574,10 @@ void lvgl_software_keyboard_show(LvglSoftwareKeyboard* keyboard, lv_obj_t* texta
         lv_group_set_editing(target_group, true);
     }
     lvgl_software_keyboard_pan(keyboard, textarea);
+
+    // lv_group_focus_obj() defocuses the textarea. Its DEFOCUSED handler must not hide
+    // the keyboard that is being opened.
+    software_keyboard_transition = previous_transition;
 }
 
 static void lvgl_software_keyboard_unpan() {
@@ -593,27 +592,38 @@ static void lvgl_software_keyboard_unpan() {
     active_top_object = nullptr;
 }
 
-void lvgl_software_keyboard_hide(LvglSoftwareKeyboard* keyboard) {
+static void lvgl_software_keyboard_hide_internal(LvglSoftwareKeyboard* keyboard, bool restore_textarea_focus) {
     assert(keyboard->object != nullptr);
-    if (lv_group_t* group = lv_obj_get_group(keyboard->object); group != nullptr) {
-        lv_group_set_editing(group, false);
+    const bool previous_transition = software_keyboard_transition;
+    software_keyboard_transition = true;
+
+    lv_obj_t* textarea = lv_keyboard_get_textarea(keyboard->object);
+    lv_group_t* keyboard_group = lv_obj_get_group(keyboard->object);
+    if (keyboard_group != nullptr) {
+        lv_group_set_editing(keyboard_group, false);
+        // Move focus off the keyboard before hiding it. Hiding a focused object makes LVGL
+        // auto-refocus another widget, which could immediately reopen the keyboard.
+        if (restore_textarea_focus && textarea != nullptr &&
+            lv_group_get_focused(keyboard_group) == keyboard->object &&
+            lv_obj_get_group(textarea) == keyboard_group) {
+            lv_group_focus_obj(textarea);
+        }
     }
+
     lv_obj_set_hidden(keyboard->object, true);
     lvgl_software_keyboard_unpan();
+    software_keyboard_transition = previous_transition;
+}
+
+void lvgl_software_keyboard_hide(LvglSoftwareKeyboard* keyboard) {
+    lvgl_software_keyboard_hide_internal(keyboard, true);
 }
 
 static bool close_software_keyboard_on_back() {
     if (last_software_keyboard.object == nullptr || lv_obj_is_hidden(last_software_keyboard.object)) {
         return false;
     }
-    lv_obj_t* textarea = lv_keyboard_get_textarea(last_software_keyboard.object);
-    lvgl_software_keyboard_hide(&last_software_keyboard);
-    if (textarea != nullptr) {
-        if (lv_group_t* group = lv_obj_get_group(textarea); group != nullptr) {
-            lv_group_set_editing(group, false);
-            lv_group_focus_obj(textarea);
-        }
-    }
+    lvgl_software_keyboard_hide_internal(&last_software_keyboard, true);
     return true;
 }
 
@@ -632,7 +642,6 @@ void lvgl_keyboard_add_textarea(LvglSoftwareKeyboard* keyboard, lv_obj_t* textar
     lv_obj_add_event_cb(textarea, textarea_hide_keyboard, LV_EVENT_DEFOCUSED, nullptr);
     lv_obj_add_event_cb(textarea, textarea_hide_keyboard, LV_EVENT_READY, nullptr);
     lv_obj_add_event_cb(textarea, textarea_deleted, LV_EVENT_DELETE, nullptr);
-    lv_obj_add_event_cb(textarea, textarea_hide_keyboard, LV_EVENT_DELETE, nullptr);
 
     // lv_obj_t auto-remove themselves from the group when they are destroyed (last checked in LVGL 8.3)
     lv_group_add_obj(keyboard_group, textarea);

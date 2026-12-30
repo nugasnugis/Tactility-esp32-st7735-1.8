@@ -105,8 +105,9 @@ TEST_CASE_FIXTURE(Fixture, "Software keyboard takes keypad focus and enters edit
     CHECK(lv_group_get_editing(group));
 
     lvgl_software_keyboard_hide(&softwareKeyboard);
+    CHECK(lv_obj_is_hidden(softwareKeyboard.object));
     CHECK_FALSE(lv_group_get_editing(group));
-    lv_group_focus_obj(textarea);
+    CHECK_EQ(lv_group_get_focused(group), textarea);
     lvgl_software_keyboard_destruct(&softwareKeyboard);
 }
 
