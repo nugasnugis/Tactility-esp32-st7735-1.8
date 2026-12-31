@@ -179,7 +179,7 @@ int Machine::run(Frame root)
 {
     if (!frames.push(std::move(root))) {
         fprintf(stderr, "sh: out of memory (frame chunk=%u, free=%u, largest=%u, external=%u)\n",
-            static_cast<unsigned>(sizeof(FrameStack::Chunk)),
+            static_cast<unsigned>(frames.chunkAllocationSize()),
             static_cast<unsigned>(memory_heap_free()),
             static_cast<unsigned>(memory_heap_largest_block()),
             static_cast<unsigned>(memory_external_free()));
