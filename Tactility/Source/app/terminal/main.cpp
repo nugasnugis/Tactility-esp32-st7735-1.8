@@ -20,6 +20,7 @@
 #include <tactility/module.h>
 #include <lvgl/fonts.h>
 #include <lvgl/lvgl.h>
+#include <lvgl/devices/keyboard.h>
 #include <lvgl/module.h>
 #include <lvgl_window_manager/system_bars.h>
 #include <lvgl_window_manager/window_manager.h>
@@ -99,6 +100,12 @@ void showKeyboard(WindowContext* ctx, bool visible) {
 void onKeyboardToggled(lv_event_t* event) {
     auto* ctx = static_cast<WindowContext*>(lv_event_get_user_data(event));
     showKeyboard(ctx, !ctx->keyboardVisible);
+}
+
+/** The LVGL keypad read callback invokes this while holding the LVGL lock. */
+bool onTerminalBack(void*) {
+    terminal_request_stop();
+    return true;
 }
 
 /** @return the key of the text of an on-screen key, or 0 when it isn't a key, e.g. one that changes the layout */
@@ -283,10 +290,18 @@ bool runInWindow(Device* display, const char* scriptPath) {
     bool started = false;
     if (window_manager_open(ctx.appInstanceId, &ctx.eventGroup, &ctx.window, &windowEvents) == ERROR_NONE) {
         ctx.windowBit = event_subscription_get_bit(windowEvents);
+        // The custom terminal keyboard is not registered as LVGL's generic software
+        // keyboard, so Escape/Back must explicitly request a clean shell shutdown.
+        lvgl_lock();
+        lvgl_keyboard_set_back_handler(onTerminalBack, &ctx);
+        lvgl_unlock();
         // The renderer prepares its full-panel window and hides the status strip
         // only while that window is actually visible.
         ctx.renderer.prepare();
         started = runTerminal(display, ctx.renderer, false, scriptPath, terminalsettings::start, ctx.keys, true);
+        lvgl_lock();
+        lvgl_keyboard_set_back_handler(nullptr, nullptr);
+        lvgl_unlock();
         window_manager_close(ctx.window);
 
         lvgl_lock();
