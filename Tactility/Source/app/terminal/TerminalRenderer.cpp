@@ -35,7 +35,9 @@ inline uint16_t paletteColour(uint8_t index) {
 constexpr uint32_t FIRST_GLYPH = 0x20;
 constexpr uint32_t LAST_GLYPH = 0x7E;
 constexpr uint32_t NO_BREAK_SPACE = 0xA0;
-constexpr int GLYPH_CACHE_SIZE = 64;
+// The 160x128 no-PSRAM ESP32 can have fragmented DRAM after Wi-Fi/LVGL startup.
+// Eight 7x16 masks need only 896 bytes while retaining a small useful LRU cache.
+constexpr int GLYPH_CACHE_SIZE = 8;
 
 /** Draws a box in an empty mask, which shows where a character is that the font has no glyph for */
 void drawMissingGlyph(uint8_t* mask, int width, int height) {
@@ -153,8 +155,10 @@ bool TerminalRenderer::createGlyphMasks() {
 
     glyphCacheMasks = static_cast<uint8_t*>(memory_calloc_with_policy(GLYPH_CACHE_SIZE, mask_size, &policy));
     if (glyphCacheMasks == nullptr) {
-        LOG_E(TAG, "Glyph cache bitmap allocation failed (%u bytes)",
-              static_cast<unsigned>(GLYPH_CACHE_SIZE * mask_size));
+        LOG_E(TAG, "Glyph cache bitmap allocation failed (%u bytes; free=%u largest=%u)",
+              static_cast<unsigned>(GLYPH_CACHE_SIZE * mask_size),
+              static_cast<unsigned>(memory_heap_free()),
+              static_cast<unsigned>(memory_heap_largest_block()));
         memory_free(glyphCache);
         glyphCache = nullptr;
         return false;
