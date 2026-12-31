@@ -403,17 +403,21 @@ class FrameStack {
     struct Chunk {
         Chunk* previous;
         size_t count;
+        bool isInitial;
         alignas(Frame) unsigned char storage[CHUNK_SIZE * sizeof(Frame)];
 
         Frame* at(size_t index) { return std::launder(reinterpret_cast<Frame*>(storage) + index); }
     };
 
+    // The first two frames are stored inside FrameStack. A simple command
+    // therefore starts without requiring a contiguous heap allocation.
+    Chunk initial {};
     Chunk* top = nullptr;
     Chunk* spare = nullptr;   // one emptied chunk is kept, so a loop at a chunk boundary doesn't allocate every iteration
     size_t count = 0;
 
 public:
-    FrameStack() = default;
+    FrameStack() { initial.isInitial = true; }
     size_t chunkAllocationSize() const { return sizeof(Chunk); }
     FrameStack(const FrameStack&) = delete;
     FrameStack& operator=(const FrameStack&) = delete;
