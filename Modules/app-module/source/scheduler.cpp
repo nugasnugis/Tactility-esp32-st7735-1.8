@@ -101,6 +101,7 @@ struct TaskContext {
 #endif
 };
 
+#ifdef ESP_PLATFORM
 struct ReaperContext {
     TaskHandle_t target;
     StackType_t* stackBuffer;
@@ -168,6 +169,8 @@ void reap_self(StackType_t* stack_buffer, StaticTask_t* task_tcb, bool static_ta
     }
     vTaskSuspend(nullptr);
 }
+
+#endif
 
 void set_state(AppInstanceId app_instance_id, AppInstanceState state) {
     auto& ledger = app_ledger();
