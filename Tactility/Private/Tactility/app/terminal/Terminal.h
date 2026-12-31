@@ -25,4 +25,6 @@ struct TerminalKey {
  * @param[in] onSettingsRequested called from the I/O task when Ctrl+, is pressed, or nullptr
  * @param[in] keys a queue of TerminalKey that must outlive this call, or nullptr
  */
+void terminal_request_stop();
+
 bool runTerminal(struct Device* display, TerminalRenderer& renderer, bool touchToExit, const char* scriptPath, void (*onSettingsRequested)() = nullptr, QueueHandle_t keys = nullptr, bool lvglHandlesKeyboard = false);
