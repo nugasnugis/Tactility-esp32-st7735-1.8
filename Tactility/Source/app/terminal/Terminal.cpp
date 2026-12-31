@@ -58,11 +58,11 @@ namespace {
 
 /** Set once the shell should wind down (touch-to-exit in ioTask(), or APP_EVENT_CLOSE in runShell()). Read by runTerminal()'s own
  * pump loop, which closes the shell app's stdin to unstick it (see that loop's own comment). */
-std::atomic<bool> stopRequested.store(false, std::memory_order_relaxed);
+std::atomic<bool> stopRequested { false };
 
 /** Set once runShell() has returned. The I/O task keeps running until then, because runShell()
  * notifies it about output until the very end. */
-std::atomic<bool> shellFinished.store(false, std::memory_order_relaxed);
+std::atomic<bool> shellFinished { false };
 
 /** Set by handleKey(), so the I/O task knows that keys were handled */
 bool keyHandled = false;
