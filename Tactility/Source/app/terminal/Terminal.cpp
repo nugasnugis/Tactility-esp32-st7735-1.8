@@ -15,6 +15,7 @@
 #include <tactility/file_ops.h>
 
 #include <tactility/log.h>
+#include <tactility/memory.h>
 
 #include <tactility/freertos/freertos.h>
 #include <tactility/freertos/task.h>
@@ -44,7 +45,8 @@ constexpr uint32_t RENDER_INTERVAL_MS = 16;
 // while that task is blocked draining a shell that is itself blocked running something, which is
 // the entire reason this is a separate task.
 // Its stack is in external RAM, so it must not access files.
-constexpr uint32_t IO_TASK_STACK = 8 * 1024;
+constexpr uint32_t IO_TASK_STACK_EXTERNAL = 8 * 1024;
+constexpr uint32_t IO_TASK_STACK_INTERNAL = 4 * 1024;
 constexpr ThreadPriority IO_TASK_PRIORITY = THREAD_PRIORITY_HIGHER;
 
 // How far one Ctrl+Up/Down moves the scrollback view
@@ -373,7 +375,7 @@ bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, 
 
     // History of lines that scroll off the top. vterm discards them, so the callback below catches
     // each one while it is still readable. Failure is not fatal; the terminal simply has no scrollback.
-    if (settings.scrollbackLines > 0 && Scrollback::begin(renderer.columns(), settings.scrollbackLines)) {
+    if (memory_external_total() > 0 && settings.scrollbackLines > 0 && Scrollback::begin(renderer.columns(), settings.scrollbackLines)) {
         vterm_set_scroll_callback(scrollback_capture_top_line);
     }
 
@@ -394,10 +396,12 @@ bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, 
         .scrollPixelOffset = 0,
     };
     TaskHandle_t ioHandle = nullptr;
-    Thread* ioThread = thread_alloc_full("terminal-io", IO_TASK_STACK, ioTask, &ioParams, tskNO_AFFINITY);
+    const bool hasExternalMemory = memory_external_total() > 0;
+    const uint32_t ioStackSize = hasExternalMemory ? IO_TASK_STACK_EXTERNAL : IO_TASK_STACK_INTERNAL;
+    Thread* ioThread = thread_alloc_full("terminal-io", ioStackSize, ioTask, &ioParams, tskNO_AFFINITY);
     if (ioThread != nullptr) {
         thread_set_priority(ioThread, IO_TASK_PRIORITY);
-        thread_set_stack_external(ioThread, true);
+        thread_set_stack_external(ioThread, hasExternalMemory);
         if (thread_start(ioThread) == ERROR_NONE) {
             ioHandle = thread_get_task_handle(ioThread);
         }
