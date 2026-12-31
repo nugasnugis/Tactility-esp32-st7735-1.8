@@ -140,30 +140,27 @@ bool TerminalRenderer::allocateCommon(Device* displayDevice, enum DisplayColorFo
 bool TerminalRenderer::createGlyphMasks() {
     const size_t mask_size = static_cast<size_t>(cellWidth) * cellHeight;
     const MemoryPolicy policy { .required = 0, .desired = MEMORY_CAPABILITY_EXTERNAL, .alignment = 0 };
-    glyphMasks = static_cast<uint8_t*>(memory_calloc_with_policy(static_cast<size_t>(LAST_GLYPH - FIRST_GLYPH + 1), mask_size, &policy));
-    if (glyphMasks == nullptr) {
+
+    // Rasterize glyphs on demand into the LRU cache. Prebuilding all 95 printable
+    // ASCII masks costs another ~12 KB on the 8x16 font used by the 160x128 panel,
+    // even though a small terminal screen uses only a subset at a time.
+    glyphCache = static_cast<CachedGlyph*>(memory_calloc_with_policy(GLYPH_CACHE_SIZE, sizeof(CachedGlyph), &policy));
+    if (glyphCache == nullptr) {
+        LOG_E(TAG, "Glyph cache metadata allocation failed (%u bytes)",
+              static_cast<unsigned>(GLYPH_CACHE_SIZE * sizeof(CachedGlyph)));
         return false;
     }
 
-    for (uint32_t character = FIRST_GLYPH; character <= LAST_GLYPH; character++) {
-        uint8_t* mask = glyphMasks + (character - FIRST_GLYPH) * mask_size;
-        if (!rasterizeGlyph(character, mask)) {
-            memset(mask, 0, mask_size);
-        }
-    }
-
-    glyphCache = static_cast<CachedGlyph*>(memory_calloc_with_policy(GLYPH_CACHE_SIZE, sizeof(CachedGlyph), &policy));
     glyphCacheMasks = static_cast<uint8_t*>(memory_calloc_with_policy(GLYPH_CACHE_SIZE, mask_size, &policy));
-    glyphCacheClock = 0;
-    if (glyphCache == nullptr || glyphCacheMasks == nullptr) {
-        memory_free(glyphMasks);
-        glyphMasks = nullptr;
+    if (glyphCacheMasks == nullptr) {
+        LOG_E(TAG, "Glyph cache bitmap allocation failed (%u bytes)",
+              static_cast<unsigned>(GLYPH_CACHE_SIZE * mask_size));
         memory_free(glyphCache);
         glyphCache = nullptr;
-        memory_free(glyphCacheMasks);
-        glyphCacheMasks = nullptr;
         return false;
     }
+
+    glyphCacheClock = 0;
     return true;
 }
 
@@ -206,10 +203,8 @@ const uint8_t* TerminalRenderer::glyphMask(uint32_t codepoint) {
     if (codepoint < FIRST_GLYPH || codepoint == NO_BREAK_SPACE) {
         codepoint = ' ';
     }
-    if (codepoint <= LAST_GLYPH) {
-        return glyphMasks + (codepoint - FIRST_GLYPH) * mask_size;
-    }
-
+    // ASCII and extended characters share one bounded cache; this avoids a
+    // permanent full-font bitmap allocation on devices without PSRAM.
     glyphCacheClock++;
     int replaced = 0;
     for (int i = 0; i < GLYPH_CACHE_SIZE; i++) {
@@ -246,6 +241,7 @@ void TerminalRenderer::freeCommon() {
     fullFrameDirty = false;
     memory_free(shadow);
     shadow = nullptr;
+    // glyphMasks is retained as a null legacy member; all glyphs now live in the LRU cache.
     memory_free(glyphMasks);
     glyphMasks = nullptr;
     memory_free(glyphCache);
