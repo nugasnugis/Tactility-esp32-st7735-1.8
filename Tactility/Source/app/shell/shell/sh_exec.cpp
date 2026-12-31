@@ -140,7 +140,7 @@ void Redirections::restore()
 FrameStack::~FrameStack()
 {
     while (!empty()) pop();
-    if (spare != nullptr) memory_free(spare);
+    if (spare != nullptr && !spare->isInitial) memory_free(spare);
 }
 
 bool FrameStack::push(Frame&& frame)
@@ -149,8 +149,13 @@ bool FrameStack::push(Frame&& frame)
         Chunk* chunk = spare;
         spare = nullptr;
         if (chunk == nullptr) {
-            chunk = static_cast<Chunk*>(memory_alloc_with_policy(sizeof(Chunk), &FRAME_MEMORY_POLICY));
-            if (chunk == nullptr) return false;
+            if (top == nullptr) {
+                chunk = &initial;
+            } else {
+                chunk = static_cast<Chunk*>(memory_alloc_with_policy(sizeof(Chunk), &FRAME_MEMORY_POLICY));
+                if (chunk == nullptr) return false;
+                chunk->isInitial = false;
+            }
         }
         chunk->previous = top;
         chunk->count = 0;
@@ -170,7 +175,7 @@ void FrameStack::pop()
     if (top->count == 0) {
         Chunk* emptied = top;
         top = emptied->previous;
-        if (spare != nullptr) memory_free(spare);
+        if (spare != nullptr && !spare->isInitial) memory_free(spare);
         spare = emptied;
     }
 }
