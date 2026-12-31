@@ -351,7 +351,8 @@ int main(int argc, char* argv[]) {
 
     // The LVGL terminal needs a contiguous RGB565 canvas. On no-PSRAM devices,
     // try it only when the current internal heap can hold the canvas and glyph data.
-    // If renderer startup still fails, runInWindow() returns false and we fall back.
+    // If startup fails, do not stop/restart LVGL and fall back to the raw renderer:
+    // that recovery path is unsafe on memory-constrained ESP32 targets.
     constexpr size_t MIN_INTERNAL_FREE_FOR_LVGL_TERMINAL = 112 * 1024;
     constexpr size_t MIN_INTERNAL_BLOCK_FOR_LVGL_TERMINAL = 48 * 1024;
     const uint32_t displayPixels =
@@ -367,14 +368,11 @@ int main(int argc, char* argv[]) {
         !hasArgument(argc, argv, "--no-lvgl");
 
     const char* scriptPath = findScriptPath(argc, argv);
-    bool startedInWindow = false;
     if (useLvgl) {
-        startedInWindow = runInWindow(display_device, scriptPath);
-        if (!startedInWindow) {
-            LOG_W(TAG, "LVGL terminal did not start; falling back to fullscreen renderer");
+        if (!runInWindow(display_device, scriptPath)) {
+            LOG_E(TAG, "Terminal could not start in its LVGL window; refusing unsafe fullscreen fallback");
         }
-    }
-    if (!startedInWindow) {
+    } else {
         runFullscreen(display_device, scriptPath);
     }
 
