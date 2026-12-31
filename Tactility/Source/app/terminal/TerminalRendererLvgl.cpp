@@ -56,7 +56,18 @@ bool TerminalRendererLvgl::begin(Device* displayDevice) {
     renderRowAbove = true;
     originY = 0;
     const int canvasBufferHeight = frameHeight + metrics.line_height;
-    canvasBuffer_ = pixel_buffer_create(DISPLAY_COLOR_FORMAT_RGB565, frameWidth, canvasBufferHeight);
+    // This canvas is only read by LVGL; it is not a DMA/cache-sync buffer.
+    // Prefer byte-addressable internal RAM without the default 64-byte alignment
+    // overhead. On classic ESP32 there is no PSRAM, so the default pixel-buffer
+    // policy can waste scarce contiguous heap while trying its external-RAM path.
+    const MemoryPolicy canvasPolicy {
+        .required = MEMORY_CAPABILITY_INTERNAL,
+        .desired = 0,
+        .alignment = 4,
+    };
+    canvasBuffer_ = pixel_buffer_create_with_policy(
+        DISPLAY_COLOR_FORMAT_RGB565, frameWidth, canvasBufferHeight, &canvasPolicy
+    );
     if (canvasBuffer_ == nullptr) {
         const size_t requestedBytes = static_cast<size_t>(frameWidth) * canvasBufferHeight * 2;
         LOG_E(TAG, "Canvas allocation failed: %u bytes requested, heap free=%u largest=%u",
