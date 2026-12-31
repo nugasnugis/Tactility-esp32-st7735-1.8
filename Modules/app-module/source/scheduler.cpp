@@ -654,7 +654,9 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
         stack_buffer = static_cast<StackType_t*>(memory_alloc_with_policy(effective_stack_depth * sizeof(StackType_t), &internal_policy));
     }
     if (stack_buffer == nullptr) {
-        LOG_E(TAG, "[instance %lu] Failed to allocate app", app_instance_id);
+        LOG_E(TAG, "[instance %lu] App stack allocation failed: requested=%u bytes, heap_free=%u, largest_internal=%u",
+            app_instance_id, static_cast<unsigned>(effective_stack_depth * sizeof(StackType_t)),
+            static_cast<unsigned>(memory_heap_free()), static_cast<unsigned>(memory_heap_largest_block()));
         loader->unload(runtime);
         app_arguments_free(argc, argv);
         return ERROR_OUT_OF_MEMORY;
@@ -662,7 +664,9 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
 
     auto* task_tcb = static_cast<StaticTask_t*>(memory_alloc_with_policy(sizeof(StaticTask_t), &APP_TASK_TCB_POLICY));
     if (task_tcb == nullptr) {
-        LOG_E(TAG, "[instance %lu] Failed to allocate app", app_instance_id);
+        LOG_E(TAG, "[instance %lu] App TCB allocation failed: size=%u, heap_free=%u, largest_internal=%u",
+            app_instance_id, static_cast<unsigned>(sizeof(StaticTask_t)),
+            static_cast<unsigned>(memory_heap_free()), static_cast<unsigned>(memory_heap_largest_block()));
         memory_free(stack_buffer);
         loader->unload(runtime);
         app_arguments_free(argc, argv);
@@ -690,7 +694,9 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
         strncpy(context->app_id, start_context->id, sizeof(context->app_id) - 1);
     }
     if (context == nullptr) {
-        LOG_E(TAG, "[instance %lu] Failed to allocate app", app_instance_id);
+        LOG_E(TAG, "[instance %lu] App context allocation failed: heap_free=%u, largest_internal=%u",
+            app_instance_id, static_cast<unsigned>(memory_heap_free()),
+            static_cast<unsigned>(memory_heap_largest_block()));
 #ifdef ESP_PLATFORM
         memory_free(task_tcb);
         memory_free(stack_buffer);
@@ -723,6 +729,9 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
     }
 #endif
     if (task_handle == nullptr) {
+        LOG_E(TAG, "[instance %lu] Static app task creation failed: stack_bytes=%u, heap_free=%u, largest_internal=%u",
+            app_instance_id, static_cast<unsigned>(effective_stack_depth * sizeof(StackType_t)),
+            static_cast<unsigned>(memory_heap_free()), static_cast<unsigned>(memory_heap_largest_block()));
         app_resources_release(app_instance_id);
         delete context;
 #ifdef ESP_PLATFORM
