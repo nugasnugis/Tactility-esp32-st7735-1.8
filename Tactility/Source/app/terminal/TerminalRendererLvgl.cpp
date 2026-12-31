@@ -65,8 +65,12 @@ bool TerminalRendererLvgl::begin(Device* displayDevice) {
         .desired = 0,
         .alignment = 4,
     };
+    // An RGB565 canvas needs 46 KB on this 160x144 panel, which cannot be
+    // guaranteed as one byte-addressable DRAM block once Wi-Fi is running.
+    // L8 halves that to 23 KB; terminal text remains readable, with colours
+    // represented by luminance on this memory-constrained no-PSRAM target.
     canvasBuffer_ = pixel_buffer_create_with_policy(
-        DISPLAY_COLOR_FORMAT_RGB565, frameWidth, canvasBufferHeight, &canvasPolicy
+        DISPLAY_COLOR_FORMAT_GRAYSCALE8, frameWidth, canvasBufferHeight, &canvasPolicy
     );
     if (canvasBuffer_ == nullptr) {
         const size_t requestedBytes = static_cast<size_t>(frameWidth) * canvasBufferHeight * 2;
@@ -121,7 +125,7 @@ void TerminalRendererLvgl::attachCanvas(lv_obj_t* canvas) {
         lv_obj_add_event_cb(canvas, onCanvasEvent, LV_EVENT_PRESSING, this);
     }
     if (canvas != nullptr && canvasBuffer_ != nullptr) {
-        lv_canvas_set_buffer(canvas, pixel_buffer_get_data(canvasBuffer_), frameWidth, frameHeight + cellHeight, LV_COLOR_FORMAT_RGB565);
+        lv_canvas_set_buffer(canvas, pixel_buffer_get_data(canvasBuffer_), frameWidth, frameHeight + cellHeight, LV_COLOR_FORMAT_L8);
         lv_image_set_inner_align(canvas, LV_IMAGE_ALIGN_TOP_LEFT);
         applyCanvasOffset(canvas);
     }
