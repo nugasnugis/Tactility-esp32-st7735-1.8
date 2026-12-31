@@ -194,7 +194,6 @@ void createKeyboard(lv_obj_t* root, WindowContext* ctx) {
     ctx->keyboardMode = lv_keyboard_get_mode(ctx->keyboard);
     lv_obj_add_event_cb(ctx->keyboard, onKeyPressed, LV_EVENT_VALUE_CHANGED, ctx);
 
-    showKeyboard(ctx, ctx->keyboardVisible);
 }
 
 void onWindowDeleted(lv_event_t* event) {
