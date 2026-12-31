@@ -1,11 +1,13 @@
 #include <Tactility/app/terminal/TerminalRendererLvgl.h>
 
 #include <graphics/pixel_buffer.h>
+#include <binfont/binfont.h>
 
 #include <lvgl/devices/pointer.h>
 #include <lvgl/lvgl.h>
 
 #include <tactility/log.h>
+#include <tactility/memory.h>
 
 #include <algorithm>
 
@@ -40,8 +42,12 @@ bool TerminalRendererLvgl::begin(Device* displayDevice) {
     panelWidth = frameWidth;
     panelHeight = frameHeight;
 
-    // LVGL converts to the display's own format when flushing.
-    if (!allocateCommon(displayDevice, DISPLAY_COLOR_FORMAT_RGB565)) {
+    // Reserve the full-width RGB565 canvas before smaller glyph/shadow buffers
+    // fragment the internal heap on no-PSRAM boards such as the classic ESP32.
+    BinFontMetrics metrics {};
+    binfont_get_metrics(font, &metrics);
+    if (metrics.line_height <= 0) {
+        LOG_E(TAG, "Invalid terminal font line height: %d", metrics.line_height);
         return false;
     }
 
@@ -49,10 +55,22 @@ bool TerminalRendererLvgl::begin(Device* displayDevice) {
     // The grid starts at the top, so the row above lies directly above it.
     renderRowAbove = true;
     originY = 0;
-    canvasBuffer_ = pixel_buffer_create(DISPLAY_COLOR_FORMAT_RGB565, frameWidth, frameHeight + cellHeight);
+    const int canvasBufferHeight = frameHeight + metrics.line_height;
+    canvasBuffer_ = pixel_buffer_create(DISPLAY_COLOR_FORMAT_RGB565, frameWidth, canvasBufferHeight);
     if (canvasBuffer_ == nullptr) {
-        LOG_E(TAG, "Failed to allocate canvas buffer");
-        freeCommon();
+        const size_t requestedBytes = static_cast<size_t>(frameWidth) * canvasBufferHeight * 2;
+        LOG_E(TAG, "Canvas allocation failed: %u bytes requested, heap free=%u largest=%u",
+              static_cast<unsigned>(requestedBytes),
+              static_cast<unsigned>(memory_heap_free()),
+              static_cast<unsigned>(memory_heap_largest_block()));
+        return false;
+    }
+
+    // Allocate smaller renderer buffers only after the large canvas has been secured.
+    // LVGL converts to the display's own format when flushing.
+    if (!allocateCommon(displayDevice, DISPLAY_COLOR_FORMAT_RGB565)) {
+        pixel_buffer_free(canvasBuffer_);
+        canvasBuffer_ = nullptr;
         return false;
     }
 
