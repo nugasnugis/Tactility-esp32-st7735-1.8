@@ -11,6 +11,7 @@ on:
       - "Modules/lvgl-module/**"
       - "Modules/lvgl-window-manager-module/**"
       - "Modules/nnos-camera-module/**"
+      - "Modules/app-module/**"
       - "Tactility/Source/app/setup/**"
       - "Tactility/Source/app/camera/**"
       - "Tactility/Source/app/terminal/**"
