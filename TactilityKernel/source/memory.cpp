@@ -58,7 +58,8 @@ size_t memory_heap_total() {
 
 size_t memory_heap_largest_block() {
 #ifdef ESP_PLATFORM
-    return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+    // Exclude word-only IRAM: general data buffers require byte-addressable DRAM.
+    return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 #else
     return 0;
 #endif
