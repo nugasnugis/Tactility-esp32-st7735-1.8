@@ -26,6 +26,9 @@
 #include <tactility/time.h>
 
 #include <algorithm>
+#ifdef ESP_PLATFORM
+#include <freertos/queue.h>
+#endif
 #include <atomic>
 #include <csignal>
 #include <cstdint>
@@ -90,6 +93,7 @@ struct TaskContext {
     int64_t allocBytes;
     // APP_MANIFEST_FLAG_CLEANUP: the instance's memory and files are released too (see app/private/resources.h)
     bool cleanup;
+    bool staticTaskBuffers = false;
 #ifdef ESP_PLATFORM
     // The app's own stdin, nullptr when it uses the shared one
     FILE* stdinStream = nullptr;
@@ -101,29 +105,66 @@ struct ReaperContext {
     TaskHandle_t target;
     StackType_t* stackBuffer;
     StaticTask_t* taskTcb;
+    bool staticTaskBuffers;
 };
 
-void reaper_task_main(void* context) {
-    auto* ctx = static_cast<ReaperContext*>(context);
+constexpr size_t SHELL_STATIC_STACK_BYTES = 4096;
+constexpr size_t REAPER_QUEUE_LENGTH = 4;
+static StackType_t shell_stack_buffer[SHELL_STATIC_STACK_BYTES / sizeof(StackType_t)];
+static StaticTask_t shell_task_tcb;
+static bool shell_task_buffers_in_use = false;
+static std::mutex shell_task_buffers_mutex;
 
-    while (eTaskGetState(ctx->target) == eRunning) {
-        taskYIELD();
-    }
-    vTaskDelete(ctx->target);
-    memory_free(ctx->stackBuffer);
-    memory_free(ctx->taskTcb);
-    delete ctx;
+static StaticQueue_t reaper_queue_control;
+static uint8_t reaper_queue_storage[REAPER_QUEUE_LENGTH * sizeof(ReaperContext)];
+static QueueHandle_t reaper_queue = nullptr;
+static StackType_t reaper_stack[APP_REAPER_STACK_DEPTH];
+static StaticTask_t reaper_task_tcb;
+static TaskHandle_t reaper_task_handle = nullptr;
+static std::mutex reaper_init_mutex;
 
-    vTaskDelete(nullptr);
+void release_shell_task_buffers() {
+    std::lock_guard lock(shell_task_buffers_mutex);
+    shell_task_buffers_in_use = false;
 }
 
-// Hands off this task's own statically-allocated stack/TCB (which it can never safely free
-// itself - a task can't free the stack it's still running on) to a short-lived helper task, then suspends forever. Never returns.
-void reap_self(StackType_t* stack_buffer, StaticTask_t* task_tcb) {
-    auto* reaper_ctx = new (std::nothrow) ReaperContext { xTaskGetCurrentTaskHandle(), stack_buffer, task_tcb };
-    if (reaper_ctx == nullptr || xTaskCreate(reaper_task_main, APP_REAPER_TASK_NAME, APP_REAPER_STACK_DEPTH, reaper_ctx, tskIDLE_PRIORITY, nullptr) != pdPASS) {
-        LOG_E(TAG, "Failed to create app reaper task; leaking stack buffer");
-        delete reaper_ctx;
+void reaper_task_main(void*) {
+    ReaperContext ctx {};
+    for (;;) {
+        if (xQueueReceive(reaper_queue, &ctx, portMAX_DELAY) != pdTRUE) continue;
+        while (eTaskGetState(ctx.target) == eRunning) taskYIELD();
+        vTaskDelete(ctx.target);
+        if (ctx.staticTaskBuffers) release_shell_task_buffers();
+        else {
+            memory_free(ctx.stackBuffer);
+            memory_free(ctx.taskTcb);
+        }
+    }
+}
+
+QueueHandle_t ensure_reaper_task() {
+    std::lock_guard lock(reaper_init_mutex);
+    if (reaper_queue == nullptr) {
+        reaper_queue = xQueueCreateStatic(REAPER_QUEUE_LENGTH, sizeof(ReaperContext),
+            reaper_queue_storage, &reaper_queue_control);
+    }
+    if (reaper_queue == nullptr) return nullptr;
+    if (reaper_task_handle == nullptr) {
+        reaper_task_handle = xTaskCreateStatic(reaper_task_main, APP_REAPER_TASK_NAME,
+            APP_REAPER_STACK_DEPTH, nullptr, tskIDLE_PRIORITY + 1, reaper_stack, &reaper_task_tcb);
+    }
+    return reaper_task_handle != nullptr ? reaper_queue : nullptr;
+}
+
+void reap_self(StackType_t* stack_buffer, StaticTask_t* task_tcb, bool static_task_buffers) {
+    QueueHandle_t queue = ensure_reaper_task();
+    if (queue == nullptr) {
+        LOG_E(TAG, "App reaper unavailable; task buffers cannot be reclaimed");
+    } else {
+        const ReaperContext ctx { xTaskGetCurrentTaskHandle(), stack_buffer, task_tcb, static_task_buffers };
+        if (xQueueSend(queue, &ctx, portMAX_DELAY) != pdTRUE) {
+            LOG_E(TAG, "Failed to queue app task for cleanup");
+        }
     }
     vTaskSuspend(nullptr);
 }
@@ -534,6 +575,7 @@ void finish_app_task(TaskContext* ctx, int32_t result, bool exiting) {
     AppInstanceId app_instance_id = ctx->app_instance_id;
     StackType_t* stack_buffer = ctx->stackBuffer;
     StaticTask_t* task_tcb = ctx->taskTcb;
+    const bool static_task_buffers = ctx->staticTaskBuffers;
     delete ctx;
 
     LOG_I(TAG, "[instance %lu] Task finished", app_instance_id);
@@ -545,7 +587,7 @@ void finish_app_task(TaskContext* ctx, int32_t result, bool exiting) {
     LOG_I(TAG, "[instance %lu] minimum free stack space: %d bytes", app_instance_id, uxTaskGetStackHighWaterMark(nullptr));
 #ifdef ESP_PLATFORM
     // Statically-allocated stack/TCB (see app_scheduler_start()) - can't self-delete, see reap_self().
-    reap_self(stack_buffer, task_tcb);
+    reap_self(stack_buffer, task_tcb, static_task_buffers);
 #else
     vTaskDelete(nullptr);
 #endif
@@ -645,11 +687,23 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
     // ESP-IDF's FreeRTOS port has configSUPPORT_STATIC_ALLOCATION, POSIX doesn't
     // Try the desired capability first (if any). If it fails or isn't specified, use the fallback/default alloc behaviour (use internal memory).
     StackType_t* stack_buffer = nullptr;
-    if (stack.desired_memory_capability != 0) {
+    StaticTask_t* task_tcb = nullptr;
+    bool static_task_buffers = false;
+    if (strcmp(start_context->id, "shell") == 0 &&
+        effective_stack_depth * sizeof(StackType_t) == SHELL_STATIC_STACK_BYTES) {
+        std::lock_guard lock(shell_task_buffers_mutex);
+        if (!shell_task_buffers_in_use) {
+            shell_task_buffers_in_use = true;
+            stack_buffer = shell_stack_buffer;
+            task_tcb = &shell_task_tcb;
+            static_task_buffers = true;
+        }
+    }
+    if (!static_task_buffers && stack.desired_memory_capability != 0) {
         MemoryPolicy requested_policy = { .required = stack.desired_memory_capability, .desired = 0, .alignment = 0 };
         stack_buffer = static_cast<StackType_t*>(memory_alloc_with_policy(effective_stack_depth * sizeof(StackType_t), &requested_policy));
     }
-    if (stack_buffer == nullptr) {
+    if (!static_task_buffers && stack_buffer == nullptr) {
         MemoryPolicy internal_policy = { .required = MEMORY_CAPABILITY_INTERNAL, .desired = 0, .alignment = 0 };
         stack_buffer = static_cast<StackType_t*>(memory_alloc_with_policy(effective_stack_depth * sizeof(StackType_t), &internal_policy));
     }
@@ -662,12 +716,12 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
         return ERROR_OUT_OF_MEMORY;
     }
 
-    auto* task_tcb = static_cast<StaticTask_t*>(memory_alloc_with_policy(sizeof(StaticTask_t), &APP_TASK_TCB_POLICY));
+    if (!static_task_buffers) task_tcb = static_cast<StaticTask_t*>(memory_alloc_with_policy(sizeof(StaticTask_t), &APP_TASK_TCB_POLICY));
     if (task_tcb == nullptr) {
         LOG_E(TAG, "[instance %lu] App TCB allocation failed: size=%u, heap_free=%u, largest_internal=%u",
             app_instance_id, static_cast<unsigned>(sizeof(StaticTask_t)),
             static_cast<unsigned>(memory_heap_free()), static_cast<unsigned>(memory_heap_largest_block()));
-        memory_free(stack_buffer);
+        if (static_task_buffers) release_shell_task_buffers(); else memory_free(stack_buffer);
         loader->unload(runtime);
         app_arguments_free(argc, argv);
         return ERROR_OUT_OF_MEMORY;
@@ -688,6 +742,7 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
         .allocCount = 0,
         .allocBytes = 0,
         .cleanup = false,
+        .staticTaskBuffers = static_task_buffers,
     };
 
     if (context != nullptr) {
@@ -698,8 +753,7 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
             app_instance_id, static_cast<unsigned>(memory_heap_free()),
             static_cast<unsigned>(memory_heap_largest_block()));
 #ifdef ESP_PLATFORM
-        memory_free(task_tcb);
-        memory_free(stack_buffer);
+        if (static_task_buffers) release_shell_task_buffers(); else { memory_free(task_tcb); memory_free(stack_buffer); }
 #endif
         loader->unload(runtime);
         app_arguments_free(argc, argv);
@@ -735,8 +789,7 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
         app_resources_release(app_instance_id);
         delete context;
 #ifdef ESP_PLATFORM
-        memory_free(task_tcb);
-        memory_free(stack_buffer);
+        if (static_task_buffers) release_shell_task_buffers(); else { memory_free(task_tcb); memory_free(stack_buffer); }
 #endif
         loader->unload(runtime);
         app_arguments_free(argc, argv);
