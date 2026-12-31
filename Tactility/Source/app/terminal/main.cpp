@@ -354,7 +354,7 @@ int main(int argc, char* argv[]) {
     // If startup fails, do not stop/restart LVGL and fall back to the raw renderer:
     // that recovery path is unsafe on memory-constrained ESP32 targets.
     constexpr size_t MIN_INTERNAL_FREE_FOR_LVGL_TERMINAL = 112 * 1024;
-    constexpr size_t MIN_INTERNAL_BLOCK_FOR_LVGL_TERMINAL = 48 * 1024;
+    constexpr size_t MIN_INTERNAL_BLOCK_FOR_LVGL_TERMINAL = 32 * 1024;
     const uint32_t displayPixels =
         static_cast<uint32_t>(display_get_resolution_x(display_device)) *
         static_cast<uint32_t>(display_get_resolution_y(display_device));
