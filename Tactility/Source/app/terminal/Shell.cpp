@@ -45,11 +45,11 @@ void signalInput(void* context) {
 
 } // namespace
 
-void runShell(int columns, int rows, volatile bool* stopRequested, TaskHandle_t renderTask, const char* scriptPath) {
+void runShell(int columns, int rows, std::atomic<bool>* stopRequested, TaskHandle_t renderTask, const char* scriptPath) {
     auto* buffers = tt::newObject<StreamBuffers>();
     if (buffers == nullptr) {
         LOG_E(TAG, "Out of memory");
-        *stopRequested = true;
+        stopRequested->store(true, std::memory_order_relaxed);
         return;
     }
     AppStream stdinStream {};
@@ -126,7 +126,7 @@ void runShell(int columns, int rows, volatile bool* stopRequested, TaskHandle_t 
 
         // The shell app never sees stopRequested directly: its stdin is closed instead, which
         // unsticks a read() blocked waiting on it the same way any closed pipe does.
-        if (*stopRequested && !shellStdinClosed) {
+        if (stopRequested->load(std::memory_order_relaxed) && !shellStdinClosed) {
             app_stream_close(&stdinStream);
             shellStdinClosed = true;
         }
