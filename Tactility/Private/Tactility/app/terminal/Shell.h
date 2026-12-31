@@ -2,6 +2,8 @@
 
 #include <tactility/freertos/task.h>
 
+#include <atomic>
+
 /**
  * Launches the shell app and relays its stdio to/from vterm until it exits on its own or
  * `*stopRequested` asks it to (touch-to-exit); this is the same relationship a real terminal
@@ -10,4 +12,4 @@
  * `renderTask` is notified (xTaskNotifyGive) whenever shell output reaches vterm, so it can draw it right away.
  * `scriptPath` is a script that the shell runs before its session starts, or nullptr.
  */
-void runShell(int columns, int rows, volatile bool* stopRequested, TaskHandle_t renderTask, const char* scriptPath);
+void runShell(int columns, int rows, std::atomic<bool>* stopRequested, TaskHandle_t renderTask, const char* scriptPath);
