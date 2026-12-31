@@ -242,13 +242,23 @@ static void lvgl_keyboard_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
     lv_group_t* group = lv_indev_get_group(indev);
     const bool software_keyboard_visible = last_software_keyboard.object != nullptr &&
         !lv_obj_is_hidden(last_software_keyboard.object);
-    if (key_data.key == CODEPOINT_ESCAPE && (back_handler != nullptr || software_keyboard_visible)) {
+    if (key_data.key == CODEPOINT_ESCAPE && back_handler != nullptr) {
+        // An app-specific handler (e.g. Terminal) owns Back while it is registered.
+        // Do not let a previously active generic software keyboard consume the first
+        // press: that left full-screen apps trapped behind their own custom keyboard.
         if (key_data.pressed) {
-            if (!close_software_keyboard_on_back() && back_handler != nullptr) {
-                back_handler(back_handler_context);
-            }
+            back_handler(back_handler_context);
         }
-        // Swallow both edges of the physical Back key so LVGL doesn't see a stray Escape release.
+        data->key = 0;
+        data->state = LV_INDEV_STATE_RELEASED;
+        data->continue_reading = key_data.continue_reading;
+        return;
+    }
+
+    if (key_data.key == CODEPOINT_ESCAPE && software_keyboard_visible) {
+        if (key_data.pressed) {
+            close_software_keyboard_on_back();
+        }
         data->key = 0;
         data->state = LV_INDEV_STATE_RELEASED;
         data->continue_reading = key_data.continue_reading;
