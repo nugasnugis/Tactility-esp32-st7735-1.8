@@ -58,11 +58,11 @@ namespace {
 
 /** Set once the shell should wind down (touch-to-exit in ioTask(), or APP_EVENT_CLOSE in runShell()). Read by runTerminal()'s own
  * pump loop, which closes the shell app's stdin to unstick it (see that loop's own comment). */
-std::atomic<bool> stopRequested = false;
+std::atomic<bool> stopRequested.store(false, std::memory_order_relaxed);
 
 /** Set once runShell() has returned. The I/O task keeps running until then, because runShell()
  * notifies it about output until the very end. */
-std::atomic<bool> shellFinished = false;
+std::atomic<bool> shellFinished.store(false, std::memory_order_relaxed);
 
 /** Set by handleKey(), so the I/O task knows that keys were handled */
 bool keyHandled = false;
@@ -242,7 +242,7 @@ bool scrollByPixels(IoTaskParams* params, int pixels) {
 int32_t ioTask(void* arg) {
     auto* params = static_cast<IoTaskParams*>(arg);
 
-    while (!shellFinished) {
+    while (!shellFinished.load(std::memory_order_relaxed)) {
         params->renderer->prepare();
 
         // In the fullscreen renderer, the terminal owns physical keyboard devices.
@@ -284,9 +284,9 @@ int32_t ioTask(void* arg) {
 
         params->renderer->render(viewMoved || settingsChanged);
 
-        if (!stopRequested && params->touch != nullptr && params->touch->touched(!params->keyboards->empty())) {
+        if (!stopRequested.load(std::memory_order_relaxed) && params->touch != nullptr && params->touch->touched(!params->keyboards->empty())) {
             LOG_I(TAG, "Touch detected - stopping");
-            stopRequested = true;
+            stopRequested.store(true, std::memory_order_relaxed);
         }
 
         // runShell() notifies this task when output arrives, so it is drawn without waiting out the interval
@@ -409,7 +409,7 @@ bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, 
         esp_log_level_set("ELF", ESP_LOG_WARN);
 #endif
         runShell(renderer.columns(), renderer.rows(), &stopRequested, ioHandle, scriptPath);
-        shellFinished = true;
+        shellFinished.store(true, std::memory_order_relaxed);
         xTaskNotifyGive(ioHandle);
 #ifdef ESP_PLATFORM
         esp_log_level_set("ELF", ESP_LOG_INFO);
