@@ -414,6 +414,7 @@ class FrameStack {
 
 public:
     FrameStack() = default;
+    size_t chunkAllocationSize() const { return sizeof(Chunk); }
     FrameStack(const FrameStack&) = delete;
     FrameStack& operator=(const FrameStack&) = delete;
     ~FrameStack();
