@@ -58,7 +58,7 @@ namespace {
 
 /** Set once the shell should wind down (touch-to-exit in ioTask(), or APP_EVENT_CLOSE in runShell()). Read by runTerminal()'s own
  * pump loop, which closes the shell app's stdin to unstick it (see that loop's own comment). */
-volatile bool stopRequested = false;
+std::atomic<bool> stopRequested = false;
 
 /** Set once runShell() has returned. The I/O task keeps running until then, because runShell()
  * notifies it about output until the very end. */
@@ -328,7 +328,7 @@ bool runOnFileOperationsTask(Work work) {
 
 /** Requests a clean terminal shutdown from an input callback. */
 void terminal_request_stop() {
-    stopRequested = true;
+    stopRequested.store(true, std::memory_order_relaxed);
 }
 
 bool runTerminal(Device* display, TerminalRenderer& renderer, bool touchToExit, const char* scriptPath, void (*onSettingsRequested)(), QueueHandle_t keys, bool lvglHandlesKeyboard) {
