@@ -279,9 +279,6 @@ static void onWifiEvent(Context* ctx, WifiEvent event) {
             ctx->wifiState.setScanning(false);
             ctx->wifiState.updateApRecords(ctx->wifiDevice, true);
             break;
-        case WIFI_EVENT_TYPE_STATION_CONNECTION_RESULT:
-            ctx->wifiConnectFailed = event.connection_error != WIFI_STATION_CONNECTION_ERROR_NONE;
-            break;
         default:
             break;
     }
