@@ -254,6 +254,20 @@ static void onWifiEvent(Context* ctx, WifiEvent event) {
     updateWifiState(ctx);
     bool rebuild = true;
     switch (event.type) {
+        case WIFI_EVENT_TYPE_STATION_CONNECTION_RESULT:
+            if (event.connection_error == WIFI_STATION_CONNECTION_ERROR_NONE) {
+                LOG_I(TAG, "Wi-Fi connected to '%s'", ctx->wifiTarget.c_str());
+            } else if (event.connection_error == WIFI_STATION_CONNECTION_ERROR_WRONG_CREDENTIALS) {
+                LOG_W(TAG, "Wi-Fi connection to '%s' failed: wrong credentials", ctx->wifiTarget.c_str());
+            } else if (event.connection_error == WIFI_STATION_CONNECTION_ERROR_TIMEOUT) {
+                LOG_W(TAG, "Wi-Fi connection to '%s' timed out", ctx->wifiTarget.c_str());
+            } else if (event.connection_error == WIFI_STATION_CONNECTION_ERROR_TARGET_NOT_FOUND) {
+                LOG_W(TAG, "Wi-Fi target '%s' was not found", ctx->wifiTarget.c_str());
+            } else {
+                LOG_W(TAG, "Wi-Fi connection to '%s' failed (error %d)", ctx->wifiTarget.c_str(), static_cast<int>(event.connection_error));
+            }
+            ctx->wifiConnectFailed = event.connection_error != WIFI_STATION_CONNECTION_ERROR_NONE;
+            break;
         case WIFI_EVENT_TYPE_SCAN_STARTED:
             ctx->wifiScanFailed = false;
             ctx->wifiState.setScanning(true);
