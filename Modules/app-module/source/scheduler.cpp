@@ -678,6 +678,7 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
         LOG_W(TAG, "[instance %lu] using default stack depth", app_instance_id);
     }
     size_t effective_stack_depth = stack.depth != 0 ? stack.depth : APP_DEFAULT_STACK_DEPTH;
+    bool static_task_buffers = false;
 
     char** argv = app_arguments_copy(argc, start_context->argv);
     if (argc > 0 && argv == nullptr) {
@@ -691,7 +692,6 @@ error_t app_scheduler_start(AppInstanceId app_instance_id, const AppStartContext
     // Try the desired capability first (if any). If it fails or isn't specified, use the fallback/default alloc behaviour (use internal memory).
     StackType_t* stack_buffer = nullptr;
     StaticTask_t* task_tcb = nullptr;
-    bool static_task_buffers = false;
     if (strcmp(start_context->id, "shell") == 0 &&
         effective_stack_depth * sizeof(StackType_t) == SHELL_STATIC_STACK_BYTES) {
         std::lock_guard lock(shell_task_buffers_mutex);
