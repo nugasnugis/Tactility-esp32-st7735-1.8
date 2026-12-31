@@ -398,7 +398,7 @@ using Frame = std::variant<RunProgram, ExecNode, ExecList, ExecAndOr, ExecIf, Ex
 
 /** A stack of frames in fixed chunks, so frames never move once pushed. */
 class FrameStack {
-    static constexpr size_t CHUNK_SIZE = 8;
+    static constexpr size_t CHUNK_SIZE = 2;
 
     struct Chunk {
         Chunk* previous;
