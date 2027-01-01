@@ -8,12 +8,11 @@
 
 #include <tactility/filesystem/fs.h>
 
-#include <tactility/memory.h>
 #include <tactility/freertos/freertos.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
-#include <new>
 #include <termios.h>
 #include <unistd.h>
 
@@ -39,6 +38,13 @@ namespace tt::app::shell {
  * prompt with printableWidth() rather than strlen(): every wrap calculation there is in columns.
  */
 constexpr auto* PROMPT = "\x1B[96m$\x1B[0m ";
+
+// Keep editor objects in static storage. On small no-PSRAM ESP32 boards the heap can be
+// fragmented even when total free memory is high; allocating this object dynamically made
+// the interactive shell exit before showing a prompt. Two slots permit two terminal windows.
+constexpr size_t EDITOR_POOL_SIZE = 2;
+LineEditor editorPool[EDITOR_POOL_SIZE];
+std::atomic<bool> editorPoolBusy[EDITOR_POOL_SIZE] {};
 
 // Mirrors a real terminal's ioctl(fd, TIOCGWINSZ, ...) idiom: try each stdio fd in turn, since
 // whichever ones are piped to the terminal app depends on the caller (see app_stream_bind_alias_fd
@@ -101,23 +107,23 @@ int main(int argc, char* argv[]) {
 
     puts("Type 'exit' to quit shell.");
 
-    // Heap-allocated: its history buffer is several KB, which the interpreter needs on the stack
-    constexpr MemoryPolicy policy = { .required = 0, .desired = MEMORY_CAPABILITY_EXTERNAL, .alignment = 0 };
-    void* editorMemory = memory_alloc_with_policy(sizeof(LineEditor), &policy);
-    if (editorMemory == nullptr) {
-        // Keep the visible error concise, but leave enough serial diagnostics to distinguish
-        // total heap pressure from fragmentation on boards without PSRAM.
-        puts("shell: out of memory");
-        fprintf(stderr, "shell: LineEditor allocation failed (size=%u, free=%u, largest=%u, external=%u)\\n",
-            static_cast<unsigned>(sizeof(LineEditor)),
-            static_cast<unsigned>(memory_heap_free()),
-            static_cast<unsigned>(memory_heap_largest_block()),
-            static_cast<unsigned>(memory_external_free()));
-        memory_log_stats();
+    // Reserve a preallocated editor instead of asking the fragmented internal heap for a
+    // contiguous block after Wi-Fi, LVGL and the terminal tasks have started.
+    size_t editorSlot = EDITOR_POOL_SIZE;
+    for (size_t i = 0; i < EDITOR_POOL_SIZE; i++) {
+        bool expected = false;
+        if (editorPoolBusy[i].compare_exchange_strong(
+                expected, true, std::memory_order_acquire, std::memory_order_relaxed)) {
+            editorSlot = i;
+            break;
+        }
+    }
+    if (editorSlot == EDITOR_POOL_SIZE) {
+        puts("shell: all terminal editor slots are busy");
         sh_state_free(&interpreter);
         return 1;
     }
-    auto* editor = new (editorMemory) LineEditor();
+    auto* editor = &editorPool[editorSlot];
     editor->setTerminalColumns(getTerminalColumns());
     editor->begin(PROMPT);
 
@@ -147,8 +153,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    editor->~LineEditor();
-    memory_free(editorMemory);
+    editorPoolBusy[editorSlot].store(false, std::memory_order_release);
 
     const int exitCode = interpreter.exit_code;
     sh_state_free(&interpreter);

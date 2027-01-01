@@ -7,7 +7,7 @@
 #include <app/start.h>
 #include <app/stream.h>
 
-#include <tactility/Memory.hpp>
+#include <tactility/memory.h>
 #include <tactility/log.h>
 
 #include <tactility/freertos/freertos.h>
@@ -92,7 +92,7 @@ void runShell(int columns, int rows, std::atomic<bool>* stopRequested, TaskHandl
         LOG_E(TAG, "Failed to start shell app");
         app_event_unsubscribe(&eventSub);
         task_event_group_destruct(&eventGroup);
-        tt::deleteObject(buffers);
+        memory_free(bufferMemory);
         *stopRequested = true;
         return;
     }
@@ -139,6 +139,9 @@ void runShell(int columns, int rows, std::atomic<bool>* stopRequested, TaskHandl
         AppEvent event {};
         while (app_event_poll(&eventSub, &event) == ERROR_NONE) {
             if (event.type == APP_EVENT_RESULT && event.result.launch_id == shellId) {
+                if (event.result.result != 0) {
+                    LOG_W(TAG, "Shell exited with status %ld", static_cast<long>(event.result.result));
+                }
                 shellDone = true;
             } else if (event.type == APP_EVENT_CLOSE) {
                 *stopRequested = true;
@@ -171,7 +174,7 @@ void runShell(int columns, int rows, std::atomic<bool>* stopRequested, TaskHandl
     app_event_unsubscribe(&eventSub);
     task_event_group_destruct(&eventGroup);
     // The streams were unsubscribed above, so nothing uses the buffers anymore
-    tt::deleteObject(buffers);
+    memory_free(bufferMemory);
 
     *stopRequested = true;
 }
