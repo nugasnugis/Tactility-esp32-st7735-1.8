@@ -2,8 +2,13 @@
 #include <tactility/file_ops.h>
 
 #include <tactility/concurrent/mutex.h>
+#ifdef ESP_PLATFORM
+#include <tactility/freertos/task.h>
+#include <tactility/freertos/freertos.h>
+#else
 #include <tactility/concurrent/thread.h>
 #include <tactility/delay.h>
+#endif
 #include <tactility/log.h>
 #include <tactility/memory.h>
 #include <tactility/time.h>
@@ -31,9 +36,6 @@ namespace {
 // Large enough for the file and settings helpers and for loading apps. It must be in internal RAM to access flash
 constexpr size_t WORKER_STACK_SIZE = 5120;
 
-constexpr int START_ATTEMPTS = 10;
-constexpr TickType_t START_RETRY_DELAY_TICKS = 2;
-
 struct Item {
     file_ops_work_fn_t work;
     void* context;
@@ -50,9 +52,13 @@ struct State {
     Item* head = nullptr;
     Item* tail = nullptr;
     bool running = false;
+#ifdef ESP_PLATFORM
+    // One permanent worker avoids repeated internal-heap stack allocations and fragmentation.
+    TaskHandle_t workerHandle = nullptr;
+#else
     // The worker that has ended or is ending, as it can't free itself
     Thread* stale = nullptr;
-    // The task of the running worker, null when there is none
+#endif
     std::atomic<TaskHandle_t> workerTask { nullptr };
 
     State() { mutex_construct(&mutex); }
@@ -91,66 +97,84 @@ void complete(Item* item) {
     }
 }
 
-Item* pop_or_stop(State& s) {
+Item* pop_next(State& s) {
     mutex_lock(&s.mutex);
     Item* item = s.head;
     if (item != nullptr) {
         s.head = item->next;
-        if (s.head == nullptr) {
-            s.tail = nullptr;
-        }
-    } else {
-        s.running = false;
+        if (s.head == nullptr) s.tail = nullptr;
     }
     mutex_unlock(&s.mutex);
     return item;
 }
 
+#ifdef ESP_PLATFORM
+// Static storage is in internal DRAM, so the worker can start even when the heap is fragmented.
+// ESP-IDF task stack depth is expressed in bytes.
+static StaticTask_t workerTcb;
+static StackType_t workerStack[WORKER_STACK_SIZE / sizeof(StackType_t)];
+
+void worker_main(void* context) {
+    auto& s = *static_cast<State*>(context);
+    s.workerTask.store(xTaskGetCurrentTaskHandle());
+    for (;;) {
+        while (Item* item = pop_next(s)) {
+            LOG_I(TAG, "Running %s", item->tag[0] != '\\0' ? item->tag : "untagged work");
+            item->work(item->context);
+            complete(item);
+            memory_free(item);
+        }
+        // A task notification is retained if it arrives just before this wait.
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
+}
+
+bool start_worker(State& s) {
+    if (s.workerHandle != nullptr) return true;
+    s.workerHandle = xTaskCreateStatic(
+        worker_main, "file_ops", WORKER_STACK_SIZE, &s,
+        tskIDLE_PRIORITY + 1, workerStack, &workerTcb
+    );
+    if (s.workerHandle == nullptr) {
+        LOG_E(TAG, "Static worker creation failed (stack=%u bytes, heap_free=%u, largest=%u)",
+              (unsigned)WORKER_STACK_SIZE,
+              (unsigned)memory_heap_free(),
+              (unsigned)memory_heap_largest_block());
+        return false;
+    }
+    s.running = true;
+    return true;
+}
+#else
 int32_t worker_main(void* context) {
     auto& s = *static_cast<State*>(context);
     s.workerTask.store(xTaskGetCurrentTaskHandle());
-    while (Item* item = pop_or_stop(s)) {
-        LOG_I(TAG, "Running %s", item->tag[0] != '\0' ? item->tag : "untagged work");
+    while (Item* item = pop_next(s)) {
+        LOG_I(TAG, "Running %s", item->tag[0] != '\\0' ? item->tag : "untagged work");
         item->work(item->context);
         complete(item);
         memory_free(item);
     }
-    const size_t unusedStack = uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t);
-    LOG_I(TAG, "Done, stack used %u of %u bytes", (unsigned)(WORKER_STACK_SIZE - unusedStack), (unsigned)WORKER_STACK_SIZE);
     s.workerTask.store(nullptr);
     return 0;
 }
 
-// Must be called with the state mutex held and no worker running
 bool start_worker(State& s) {
     if (s.stale != nullptr) {
         thread_join(s.stale, portMAX_DELAY, 1);
         thread_free(s.stale);
         s.stale = nullptr;
     }
-
     Thread* thread = thread_alloc_full("file_ops", WORKER_STACK_SIZE, worker_main, &s, -1);
-    if (thread == nullptr) {
-        return false;
-    }
-    s.running = true;
-    // The stack of a worker that just ended is only released when the idle task runs, so creating the next one can fail for a moment
-    bool started = false;
-    for (int attempt = 0; attempt < START_ATTEMPTS && !started; attempt++) {
-        if (attempt > 0) {
-            delay_ticks(START_RETRY_DELAY_TICKS);
-        }
-        started = thread_start(thread) == ERROR_NONE;
-    }
-    if (!started) {
-        s.running = false;
-        thread_free(thread);
+    if (thread == nullptr || thread_start(thread) != ERROR_NONE) {
+        if (thread != nullptr) thread_free(thread);
         return false;
     }
     s.stale = thread;
+    s.running = true;
     return true;
 }
-
+#endif
 }
 
 extern "C" {
@@ -240,18 +264,22 @@ error_t file_ops_queue(file_ops_work_fn_t work, void* context, FileOpsSubscripti
     s.tail = item;
 
     if (!s.running && !start_worker(s)) {
-        // The queue was empty before this item, because no worker was running
+        // No worker exists yet, so this is the only queued item.
         s.head = nullptr;
         s.tail = nullptr;
         mutex_unlock(&s.mutex);
         LOG_E(TAG, "Failed to start the file operations task");
-        if (link != nullptr) {
-            release_link(link);
-        }
+        if (link != nullptr) release_link(link);
         memory_free(item);
         return ERROR_RESOURCE;
     }
+#ifdef ESP_PLATFORM
+    TaskHandle_t worker = s.workerHandle;
+#endif
     mutex_unlock(&s.mutex);
+#ifdef ESP_PLATFORM
+    xTaskNotifyGive(worker);
+#endif
     return ERROR_NONE;
 }
 
