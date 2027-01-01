@@ -46,7 +46,7 @@ constexpr uint32_t RENDER_INTERVAL_MS = 16;
 // the entire reason this is a separate task.
 // Its stack is in external RAM, so it must not access files.
 constexpr uint32_t IO_TASK_STACK_EXTERNAL = 8 * 1024;
-constexpr uint32_t IO_TASK_STACK_INTERNAL = 4 * 1024;
+constexpr uint32_t IO_TASK_STACK_INTERNAL = 3584;
 constexpr ThreadPriority IO_TASK_PRIORITY = THREAD_PRIORITY_HIGHER;
 
 // How far one Ctrl+Up/Down moves the scrollback view
