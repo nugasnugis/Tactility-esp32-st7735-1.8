@@ -23,6 +23,7 @@ on:
       - "Drivers/button-control-module/**"
       - "TactilityKernel/include/tactility/drivers/keyboard.h"
       - "TactilityKernel/source/concurrent/**"
+      - "TactilityKernel/source/file_ops.cpp"
       - "TactilityKernel/include/tactility/concurrent/**"
       - "Tactility/Source/InitApps.cpp"
       - ".github/actions/build-firmware/**"
