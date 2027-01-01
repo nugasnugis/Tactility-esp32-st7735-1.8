@@ -16,6 +16,7 @@ on:
       - "Tactility/Source/app/camera/**"
       - "Tactility/Source/app/terminal/**"
       - "Tactility/Source/app/shell/**"
+      - "Tactility/Private/Tactility/app/shell/**"
       - "Tactility/Source/app/launcher/**"
       - "Tactility/Source/app/files/**"
       - "Tactility/Private/Tactility/app/files/**"
