@@ -14,6 +14,7 @@
 #include <tactility/freertos/task.h>
 
 #include <cstdio>
+#include <new>
 
 extern "C" {
 #include <Tactility/app/terminal/vterm/vterm.h>
@@ -46,7 +47,11 @@ void signalInput(void* context) {
 } // namespace
 
 void runShell(int columns, int rows, std::atomic<bool>* stopRequested, TaskHandle_t renderTask, const char* scriptPath) {
-    auto* buffers = tt::newObject<StreamBuffers>();
+    // The shell stream buffers are small and are accessed by file/stream code.
+    // Allocate them from the default byte-addressable heap rather than preferring PSRAM;
+    // this also avoids an external-memory capability allocation on boards without PSRAM.
+    void* bufferMemory = memory_alloc(sizeof(StreamBuffers));
+    auto* buffers = bufferMemory != nullptr ? new (bufferMemory) StreamBuffers{} : nullptr;
     if (buffers == nullptr) {
         LOG_E(TAG, "Out of memory");
         stopRequested->store(true, std::memory_order_relaxed);
