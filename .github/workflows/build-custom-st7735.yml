@@ -22,6 +22,8 @@ on:
       - "Tactility/Private/Tactility/app/files/**"
       - "Drivers/button-control-module/**"
       - "TactilityKernel/include/tactility/drivers/keyboard.h"
+      - "TactilityKernel/source/concurrent/**"
+      - "TactilityKernel/include/tactility/concurrent/**"
       - "Tactility/Source/InitApps.cpp"
       - ".github/actions/build-firmware/**"
       - ".github/workflows/build-custom-st7735.yml"
