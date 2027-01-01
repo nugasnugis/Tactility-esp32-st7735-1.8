@@ -17,7 +17,9 @@
 class LineEditor {
 public:
     static constexpr size_t MAX_LINE = 256;
-    static constexpr int HISTORY_SIZE = 16;
+    // Keep the editor small enough for ESP32 internal heap, where large contiguous blocks
+    // become scarce after the display, Wi-Fi and application tasks have started.
+    static constexpr int HISTORY_SIZE = 4;
 
     /** Terminal width in columns to assume, since there is no ioctl(TIOCGWINSZ) here. Call before
      * begin(). */
