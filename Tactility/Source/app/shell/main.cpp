@@ -105,7 +105,15 @@ int main(int argc, char* argv[]) {
     constexpr MemoryPolicy policy = { .required = 0, .desired = MEMORY_CAPABILITY_EXTERNAL, .alignment = 0 };
     void* editorMemory = memory_alloc_with_policy(sizeof(LineEditor), &policy);
     if (editorMemory == nullptr) {
+        // Keep the visible error concise, but leave enough serial diagnostics to distinguish
+        // total heap pressure from fragmentation on boards without PSRAM.
         puts("shell: out of memory");
+        fprintf(stderr, "shell: LineEditor allocation failed (size=%u, free=%u, largest=%u, external=%u)\\n",
+            static_cast<unsigned>(sizeof(LineEditor)),
+            static_cast<unsigned>(memory_heap_free()),
+            static_cast<unsigned>(memory_heap_largest_block()),
+            static_cast<unsigned>(memory_external_free()));
+        memory_log_stats();
         sh_state_free(&interpreter);
         return 1;
     }
