@@ -6,6 +6,7 @@
 #include <tactility/code_range.h>
 #include <tactility/delay.h>
 #include <tactility/log.h>
+#include <tactility/memory.h>
 #include <tactility/time.h>
 
 #include <tactility/freertos/task.h>
@@ -176,7 +177,13 @@ void thread_set_stack_size(Thread* thread, size_t stack_size) {
     check(stack_size > 0);
     check(thread->state == THREAD_STATE_STOPPED);
 
+#ifdef ESP_PLATFORM
+    // ESP-IDF's xTaskCreate* APIs take stack depth in BYTES (unlike vanilla FreeRTOS,
+    // which takes StackType_t words). Keep the public thread API byte-based.
+    thread->stackDepth = stack_size;
+#else
     thread->stackDepth = stack_size / sizeof(StackType_t);
+#endif
     thread->unlock();
 }
 
@@ -307,6 +314,13 @@ error_t thread_start(Thread* thread) {
     mutex_unlock(&running_threads_mutex.handle);
 
     if (result != pdPASS) {
+#ifdef ESP_PLATFORM
+        LOG_E(TAG, "Task creation failed for %s (stack=%u bytes, heap_free=%u, largest=%u)",
+              thread->name.c_str(),
+              (unsigned)thread->stackDepth,
+              (unsigned)memory_heap_free(),
+              (unsigned)memory_heap_largest_block());
+#endif
         thread_set_state_internal(thread, THREAD_STATE_STOPPED);
         thread->lock();
         thread->taskHandle = nullptr;
@@ -352,7 +366,12 @@ uint32_t thread_get_stack_space(Thread* thread) {
     }
     thread->lock();
     check(thread->state == THREAD_STATE_RUNNING);
+#ifdef ESP_PLATFORM
+    // ESP-IDF reports the high-water mark in bytes.
+    auto result = uxTaskGetStackHighWaterMark(thread->taskHandle);
+#else
     auto result = uxTaskGetStackHighWaterMark(thread->taskHandle) * sizeof(StackType_t);
+#endif
     thread->unlock();
     return result;
 }
